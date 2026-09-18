@@ -24,8 +24,8 @@ Notes:
 
 - [ ] **Favicon / logo.** `frontend/app/public/favicon.png` is still Streamlit's.
       The only visible branding left.
-- [ ] **Wire `check_licenses.py` into CI or pre-commit** so it runs without
-      anyone remembering to. Currently manual.
+- [x] **Wire `check_licenses.py` into pre-commit.** Runs when `pyproject.toml`
+      or `uv.lock` change. No CI workflow exists in this repo yet.
 - [ ] **Decide where the internal rename sits.** Fully scoped in FORK_NOTES.md.
       No rush — it costs the same later, and keeping `streamlit` internally means
       upstream docs still read correctly while the team learns the codebase.

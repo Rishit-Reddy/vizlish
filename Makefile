@@ -508,16 +508,6 @@ update-frontend-typesync:
 	cd frontend/ ; yarn workspaces foreach --all --exclude @streamlit/typescript-config run typesync
 	cd frontend/ ; yarn
 
-.PHONY: update-snapshots
-# Update e2e playwright snapshots based on the latest completed CI run.
-update-snapshots:
-	uv run python ./scripts/update_e2e_snapshots.py
-
-.PHONY: update-snapshots-changed
-# Update e2e playwright snapshots of changed e2e files based on the latest completed CI run.
-update-snapshots-changed:
-	uv run python ./scripts/update_e2e_snapshots.py --changed
-
 .PHONY: update-material-icons
 # Update material icons based on latest Google material symbol version.
 update-material-icons:

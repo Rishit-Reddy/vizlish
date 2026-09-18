@@ -37,6 +37,12 @@ repos:
         files: ^(pyproject\.toml|lib/pyproject\.toml|uv\.lock)$
   - repo: local
     hooks:
+      - id: check-licenses
+        name: Check dependency licenses
+        entry: uv run python check_licenses.py
+        files: (^|/)(pyproject\.toml|uv\.lock)$
+        language: system
+        pass_filenames: false
       - id: oxlint-frontend
         name: Oxlint Frontend
         entry: ./scripts/run_in_subdirectory.py frontend yarn exec oxlint --config ./.oxlintrc.json --fix --deny-warnings
@@ -80,23 +86,6 @@ repos:
         entry: ./scripts/check_license_headers.py
         language: system
         always_run: true
-        pass_filenames: false
-      - id: generate-agent-rules
-        name: Check generated agent rules
-        entry: ./scripts/generate_agent_rules.py
-        language: system
-        pass_filenames: false
-        files: |
-          (?x)
-          (^|.*/)AGENTS\.md$
-          |^scripts/generate_agent_rules\.py$
-          |^scripts/assets/code-review-instructions\.md$
-          |^Makefile$
-      - id: vscode-devcontainer-sync
-        name: Check VSCode/devcontainer sync
-        entry: ./scripts/sync_vscode_devcontainer.py --check
-        language: system
-        files: ^(.vscode/(settings|extensions)\.json|\.devcontainer/devcontainer\.json)$
         pass_filenames: false
       - id: yarn-dedupe
         name: Check frontend yarn.lock dedupe
@@ -185,6 +174,7 @@ repos:
           /vendor/
           |^vendor/
           |^frontend/component-lib/declarations/apache-arrow
+          |^check_licenses\.py$
       - id: insert-license
         name: Add license for all HTML files
         files: \.html$

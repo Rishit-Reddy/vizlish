@@ -76,6 +76,8 @@ IGNORE_PATTERN = re.compile(
     r"|/vendor/|^vendor/|^frontend/component-lib/declarations/apache-arrow"
     r"|^lib/streamlit/\.agents/"
     r"|proto/streamlit/proto/openmetrics_data_model\.proto"
+    # Exclude Vizlish's own files, which carry no Streamlit copyright.
+    r"|^(NOTICE|check_licenses\.py)$"
     # Exclude patch files.
     r"|\.patch$",
     re.IGNORECASE,

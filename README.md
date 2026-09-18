@@ -23,9 +23,7 @@ through.
 
 ## Status
 
-Early. The engine builds and runs, and the first widget (a Cornerstone3D volume
-viewer with segmentation overlays, reporting click and hover back into Python)
-works end to end. Rebranding is partial by design: the user-visible surface says
+Early. A clean fork of the core engine, ready for custom components. Rebranding is partial by design: the user-visible surface says
 Vizlish, internal package names still say `streamlit`.
 
 ## Layout
