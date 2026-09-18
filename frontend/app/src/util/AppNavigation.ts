@@ -1,0 +1,230 @@
+/**
+ * Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { AppRoot, HostCommunicationManager } from "@streamlit/lib"
+import {
+  type AppPage,
+  Navigation,
+  NewSession,
+  PageConfig,
+} from "@streamlit/protobuf"
+
+interface AppNavigationState {
+  expandSidebarNav: boolean
+  sidebarNavVisibleItems?: number
+  hideSidebarNav: boolean
+  appPages: AppPage.$Properties[]
+  currentPageScriptHash: string
+  navSections: string[]
+}
+
+export type MaybeStateUpdate =
+  | [Partial<AppNavigationState>, () => void]
+  | undefined
+export type PageUrlUpdateCallback = (
+  mainPageName: string,
+  newPageName: string,
+  isViewingMainPage: boolean
+) => void
+export type PageNotFoundCallback = (pageName?: string) => void
+export type SetIconCallback = (icon: string) => void
+
+function getTitle(pageName: string): string {
+  if (!pageName) {
+    return "Vizlish"
+  }
+
+  return pageName
+}
+
+export class AppNavigation {
+  readonly hostCommunicationMgr: HostCommunicationManager
+
+  readonly onUpdatePageUrl: PageUrlUpdateCallback
+
+  readonly onPageNotFound: PageNotFoundCallback
+
+  readonly onPageIconChange: SetIconCallback
+
+  isPageTitleSet: boolean
+
+  isPageIconSet: boolean
+
+  hasSetDefaultFavicon: boolean
+
+  mainScriptHash: string | null
+
+  appPages: AppPage.$Properties[]
+
+  mainPage: AppPage.$Properties | null
+
+  hideSidebarNav: boolean | null
+
+  constructor(
+    hostCommunicationMgr: HostCommunicationManager,
+    onUpdatePageUrl: PageUrlUpdateCallback,
+    onPageNotFound: PageNotFoundCallback,
+    onPageIconChange: SetIconCallback
+  ) {
+    this.hostCommunicationMgr = hostCommunicationMgr
+    this.onUpdatePageUrl = onUpdatePageUrl
+    this.onPageNotFound = onPageNotFound
+    this.onPageIconChange = onPageIconChange
+    this.isPageIconSet = false
+    this.isPageTitleSet = false
+    this.hasSetDefaultFavicon = false
+    this.mainScriptHash = null
+    this.appPages = []
+    this.mainPage = null
+    this.hideSidebarNav = null
+  }
+
+  handleNewSession(newSession: NewSession): MaybeStateUpdate {
+    // Reset flags only when script hash changes (new page in multi-page app)
+    if (this.mainScriptHash !== newSession.mainScriptHash) {
+      this.isPageTitleSet = false
+      this.isPageIconSet = false
+      this.hasSetDefaultFavicon = false
+    }
+
+    this.mainScriptHash = newSession.mainScriptHash
+    // Initialize to the config value if provided
+    if (this.hideSidebarNav === null) {
+      this.hideSidebarNav = newSession.config?.hideSidebarNav ?? null
+    }
+
+    return [
+      {
+        // Set current page script hash to handle SPA case
+        currentPageScriptHash: newSession.pageScriptHash,
+        hideSidebarNav: this.hideSidebarNav ?? false,
+      },
+      () => {},
+    ]
+  }
+
+  handleNavigation(navigationMsg: Navigation): MaybeStateUpdate {
+    const { sections, position, appPages } = navigationMsg
+
+    this.appPages = appPages
+    this.hideSidebarNav = position === Navigation.Position.HIDDEN
+
+    const currentPageScriptHash = navigationMsg.pageScriptHash
+    const currentPage = appPages.find(
+      p => p.pageScriptHash === currentPageScriptHash
+    ) as AppPage.$Properties
+    const mainPage = appPages.find(p => p.isDefault) as AppPage.$Properties
+    this.mainPage = mainPage
+    const currentPageName = currentPage.urlPathname as string
+
+    if (!this.isPageTitleSet) {
+      const title = getTitle(currentPage.pageName as string)
+      document.title = title
+      this.hostCommunicationMgr.sendMessageToHost({
+        type: "SET_PAGE_TITLE",
+        title: currentPage.pageName ?? "",
+      })
+    }
+
+    if (!this.isPageIconSet && currentPage.icon) {
+      this.onPageIconChange(currentPage.icon)
+    }
+
+    return [
+      {
+        appPages,
+        navSections: sections,
+        hideSidebarNav: this.hideSidebarNav,
+        expandSidebarNav: navigationMsg.expanded,
+        sidebarNavVisibleItems: navigationMsg.visibleItems ?? undefined,
+        currentPageScriptHash,
+      },
+      () => {
+        // Update the page URL in the setState callback so that
+        // this.state.queryParams reflects all batched updates
+        // (e.g. from handlePageInfoChanged) before we read it.
+        this.onUpdatePageUrl(
+          mainPage.urlPathname ?? "",
+          currentPageName,
+          currentPage.isDefault ?? false
+        )
+
+        this.hostCommunicationMgr.sendMessageToHost({
+          type: "SET_APP_PAGES",
+          appPages,
+        })
+
+        this.hostCommunicationMgr.sendMessageToHost({
+          type: "SET_CURRENT_PAGE_NAME",
+          // Make sure we don't send the official page name for the main page
+          // This command is used to update the URL in the url bar, so the main page
+          // should not have a page name in the URL.
+          currentPageName: currentPage.isDefault ? "" : currentPageName,
+          currentPageScriptHash,
+        })
+      },
+    ]
+  }
+
+  handlePageNotFound(pageName: string): MaybeStateUpdate {
+    this.onPageNotFound(pageName)
+
+    return [
+      { currentPageScriptHash: this.mainScriptHash ?? "" },
+      () => {
+        this.hostCommunicationMgr.sendMessageToHost({
+          type: "SET_CURRENT_PAGE_NAME",
+          currentPageName: "",
+          currentPageScriptHash: this.mainScriptHash ?? "",
+        })
+      },
+    ]
+  }
+
+  findPageByUrlPath(pathname: string): AppPage.$Properties | null {
+    // Browsers URL-encode Unicode during Back/Forward navigation (popstate),
+    // so decode before matching against unencoded page URL paths.
+    let decodedPathname: string
+    try {
+      decodedPathname = decodeURIComponent(pathname)
+    } catch {
+      decodedPathname = pathname
+    }
+
+    return (
+      this.appPages.find(appPage =>
+        // The page name is embedded at the end of the URL path, and if not, we are in the main page.
+        // See https://github.com/streamlit/streamlit/blob/1.19.0/frontend/src/App.tsx#L740
+        decodedPathname.endsWith("/" + appPage.urlPathname)
+      ) ?? this.mainPage
+    )
+  }
+
+  handlePageConfigChanged(pageConfig: PageConfig): void {
+    // Make flags "sticky" - once set, they stay true for the session.
+    // This ensures that multiple set_page_config calls don't reset the flags.
+    if (pageConfig.favicon) {
+      this.isPageIconSet = true
+    }
+    if (pageConfig.title) {
+      this.isPageTitleSet = true
+    }
+  }
+
+  clearPageElements(elements: AppRoot, mainScriptHash: string): AppRoot {
+    return elements.filterMainScriptElements(mainScriptHash)
+  }
+}

@@ -1,0 +1,55 @@
+# Fork notes
+
+Vizlish began as a fork of [streamlit/streamlit](https://github.com/streamlit/streamlit),
+branch `develop`.
+
+- Fork point commit: `03c9721f4feed37c0e7f049763be4808cb0b41aa`
+- Fork point date: 2026-09-18
+- Streamlit version at fork point: **1.64.0**
+
+This repository starts from a fresh git history — upstream's commit history is
+not carried over. Provenance is recorded here and in [NOTICE](NOTICE), which is
+what the Apache-2.0 attribution requirement actually depends on.
+
+## We own this now
+
+This is a hard fork, not a tracking fork. We don't take upstream's features or
+direction, and there is no expectation of merging from them.
+
+## But security still applies
+
+Dropping upstream doesn't remove vulnerabilities we inherited — it only removes
+the cheapest way to hear about them. A CVE in Streamlit's WebSocket handling,
+file-upload path or session code is a CVE in ours, because we copied that code.
+
+The `upstream` remote is configured for **visibility only**. We never merge from
+it. When an advisory appears, it lets us see whether the fix touches code we
+still carry:
+
+```
+git fetch upstream
+git log 03c9721f..upstream/develop --oneline -- lib/streamlit/web lib/streamlit/runtime
+```
+
+Watch [streamlit/streamlit security advisories](https://github.com/streamlit/streamlit/security/advisories).
+
+Remove it with `git remote remove upstream` if you'd rather not have it.
+
+## Rebranding status
+
+Deliberately partial. The user-visible surface is Vizlish; internal identifiers
+are still `streamlit`.
+
+Done:
+- Browser tab title (`frontend/app/index.html`, `frontend/app/src/util/AppNavigation.ts`)
+- README, NOTICE, repository name
+
+Deferred — mechanical, no user-visible benefit, and no more expensive later:
+- `lib/streamlit/` package directory and every `import streamlit` across ~379 files
+- `@streamlit/*` npm workspace names
+- `_stcore` HTTP and WebSocket endpoint paths
+- `STREAMLIT_*` environment variables and the `.streamlit/` config directory
+- `favicon.png` (needs a real logo)
+
+Keeping internal names aligned with upstream also means Streamlit's own docs and
+examples still read correctly while the team is learning the codebase.

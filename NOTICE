@@ -1,0 +1,17 @@
+Vizlish
+Copyright (c) 2026 Vizlish contributors
+
+This product includes software developed by Streamlit Inc. and Snowflake Inc.
+
+Vizlish is a derivative work of Streamlit (https://github.com/streamlit/streamlit),
+licensed under the Apache License, Version 2.0. It was forked from Streamlit at
+commit 03c9721f4feed37c0e7f049763be4808cb0b41aa (version 1.64.0) on 2026-09-18.
+
+Files from the original work have been modified. Modifications include, but are
+not limited to, rebranding, removal of upstream project infrastructure (CI
+workflows, end-to-end test suites, editor and contributor configuration), and
+changes to default user-interface presentation.
+
+The original Apache License 2.0 applies to this work. See LICENSE for the full
+license text, and NOTICES for third-party attribution notices carried over from
+the original work.
