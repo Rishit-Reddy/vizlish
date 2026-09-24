@@ -79,6 +79,7 @@ from streamlit.delta_generator import DeltaGenerator as _DeltaGenerator
 from streamlit.elements.lib.mutable_status_container import (
     StatusContainer as _StatusContainer,
 )
+from streamlit.elements.grid import Grid as Grid, grid as _grid
 from streamlit.elements.lib.dialog import Dialog as _Dialog
 from streamlit.elements.lib.mutable_expander_container import (
     ExpanderContainer as _ExpanderContainer,
@@ -200,6 +201,7 @@ code = _main.code
 columns = _main.columns
 tabs = _main.tabs
 container = _main.container
+grid = _grid
 dataframe = _main.dataframe
 data_editor = _main.data_editor
 date_input = _main.date_input

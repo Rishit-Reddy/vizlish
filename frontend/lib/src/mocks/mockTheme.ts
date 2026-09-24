@@ -32,6 +32,7 @@ import {
   fontSizes,
   fontWeights,
   genericFonts,
+  letterSpacings,
   lineHeights,
 } from "~lib/theme/primitives/typography"
 import { zIndices } from "~lib/theme/primitives/zIndices"
@@ -100,6 +101,7 @@ const emotionMockTheme = {
   fontWeights,
   genericFonts,
   iconSizes,
+  letterSpacings,
   lineHeights,
   opacities,
   radii,
