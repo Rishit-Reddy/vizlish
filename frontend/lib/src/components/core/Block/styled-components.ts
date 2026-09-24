@@ -324,8 +324,13 @@ export const StyledFlexContainerBlock =
         justifyContent: getJustifyContent(justify),
         flexWrap: $wrap ? "wrap" : "nowrap",
         ...(border && {
+          // ponytail: a plain flat-bordered box, upgraded to read as a card
+          // (elevation + bigger radius) for the dashboard prototype. A real
+          // Panel/Card element replaces this once the UI kit exists.
           border: `${theme.sizes.borderWidth} solid ${theme.colors.borderColor}`,
-          borderRadius: theme.radii.default,
+          borderRadius: theme.radii.xl,
+          boxShadow: theme.shadows.card,
+          backgroundColor: theme.colors.bgColor,
           padding: `calc(${theme.spacing.lg} - ${theme.sizes.borderWidth})`,
         }),
         ...(overflowX !== undefined

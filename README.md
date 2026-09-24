@@ -55,7 +55,7 @@ make frontend        # production build into lib/streamlit/static/
 Run an app against the built engine:
 
 ```
-.venv/bin/streamlit run path/to/app.py --global.developmentMode false
+.venv/bin/vizlish run path/to/app.py --global.developmentMode false
 ```
 
 `--global.developmentMode false` is required when running from a source

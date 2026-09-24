@@ -63,7 +63,7 @@ def is_required_dependency(requirement_str: str) -> bool:
 
 
 # Try to find streamlit or streamlit-nightly package
-package_metadata = get_package_metadata("streamlit")
+package_metadata = get_package_metadata("vizlish")
 if package_metadata is None:
     package_metadata = get_package_metadata("streamlit-nightly")
 if package_metadata is None:

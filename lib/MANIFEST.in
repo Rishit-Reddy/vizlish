@@ -1,4 +1,5 @@
 include streamlit/py.typed
+include vizlish/py.typed
 # Git-tracked files under streamlit/.agents would otherwise all ship.
 # Keep only the published skill trees.
 prune streamlit/.agents

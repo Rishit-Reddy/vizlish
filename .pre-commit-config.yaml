@@ -175,6 +175,7 @@ repos:
           |^vendor/
           |^frontend/component-lib/declarations/apache-arrow
           |^check_licenses\.py$
+          |^lib/vizlish/
       - id: insert-license
         name: Add license for all HTML files
         files: \.html$

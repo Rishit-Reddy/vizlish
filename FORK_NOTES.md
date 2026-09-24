@@ -37,17 +37,23 @@ Remove it with `git remote remove upstream` if you'd rather not have it.
 
 ## Rebranding status
 
-Deliberately partial. The user-visible surface is Vizlish; internal identifiers
-are still `streamlit`.
+Deliberately partial. Everything a user types or sees says Vizlish; the
+implementation is still the `streamlit` package.
 
 Done:
+- Distribution name: `pip install vizlish` (`lib/pyproject.toml`)
+- Import name: `import vizlish as vz`. `lib/vizlish/__init__.py` re-exports
+  `streamlit`, so `import streamlit as st` keeps working too.
+- CLI: `vizlish run app.py` (`streamlit run` is kept for upstream docs and tests)
 - Browser tab title (`frontend/app/index.html`, `frontend/app/src/util/AppNavigation.ts`)
 - README, NOTICE, repository name
 
-Deferred — mechanical, no user-visible benefit, and no more expensive later:
-- `lib/streamlit/` package directory and every `import streamlit` across ~379 files
+Deferred — mechanical, and cheaper to do once the code has diverged enough that
+upstream backports are no longer worth a plain cherry-pick:
+- `lib/streamlit/` package directory and every `import streamlit` across ~379 files.
+  Until then submodules keep their real name, e.g. `import streamlit.components.v1`.
 - `@streamlit/*` npm workspace names
-- `_stcore` HTTP and WebSocket endpoint paths
+- `_stcore` HTTP and WebSocket endpoint paths (invisible to users)
 - `STREAMLIT_*` environment variables and the `.streamlit/` config directory
 - `favicon.png` (needs a real logo)
 

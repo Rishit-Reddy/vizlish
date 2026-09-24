@@ -130,7 +130,7 @@ def _download_remote(main_script_path: str, url_path: str) -> None:
 
 @click.group(context_settings={"auto_envvar_prefix": "STREAMLIT"})
 @click.option("--log_level", show_default=True, type=click.Choice(LOG_LEVELS))
-@click.version_option(prog_name="Streamlit")
+@click.version_option(prog_name="Vizlish")
 def main(log_level: str = "info") -> None:
     """Try out a demo with:
 

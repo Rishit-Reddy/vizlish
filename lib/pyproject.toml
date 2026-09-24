@@ -17,17 +17,17 @@ requires = ["setuptools>=65.5.1", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "streamlit"
+name = "vizlish"
 version = "0.1.0"
-description = "A faster way to build and share data apps"
+description = "Interactive data apps for research, built on the Streamlit engine"
 # Note: README.md is in the repo root. The build process copies it to lib/
 # before building. See .github/workflows/release.yml.
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"
-authors = [{ name = "Snowflake Inc", email = "hello@streamlit.io" }]
+authors = [{ name = "Rishit Reddy" }]
 classifiers = [
-  "Development Status :: 5 - Production/Stable",
+  "Development Status :: 3 - Alpha",
   "Environment :: Console",
   "Environment :: Web Environment",
   "Intended Audience :: Developers",
@@ -142,15 +142,13 @@ all = [
 ]
 
 [project.scripts]
+vizlish = "streamlit.web.cli:main"
+# Kept so upstream docs, Makefile targets and tests that call `streamlit run` still work.
 streamlit = "streamlit.web.cli:main"
 
 [project.urls]
-Homepage = "https://streamlit.io"
-Documentation = "https://docs.streamlit.io/"
-"Source Code" = "https://github.com/streamlit/streamlit"
-"Bug Tracker" = "https://github.com/streamlit/streamlit/issues"
-"Release Notes" = "https://docs.streamlit.io/develop/quick-reference/changelog"
-Community = "https://discuss.streamlit.io/"
+Homepage = "https://github.com/Rishit-Reddy/vizlish"
+"Bug Tracker" = "https://github.com/Rishit-Reddy/vizlish/issues"
 
 [tool.setuptools]
 zip-safe = false
@@ -161,6 +159,7 @@ exclude = ["tests", "tests.*"]
 
 # PEP 561: https://mypy.readthedocs.io/en/stable/installed_packages.html
 [tool.setuptools.package-data]
+vizlish = ["py.typed"]
 streamlit = [
     "py.typed",
     # Published skill trees only. Other files under .agents are repo-local

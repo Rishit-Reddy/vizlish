@@ -22,6 +22,7 @@ const elevationShadows = {
   tooltip: "0px 1px 4px rgba(0, 0, 0, 0.4)",
   popover: "0px 4px 16px rgba(0, 0, 0, 0.7)",
   toolbar: "1px 2px 8px rgba(0, 0, 0, 0.2)",
+  card: "0px 1px 3px rgba(0, 0, 0, 0.3), 0px 1px 2px rgba(0, 0, 0, 0.4)",
   sidebar: "-2rem 0 2rem 2rem rgba(0, 0, 0, 0.4)",
   none: "none",
 }

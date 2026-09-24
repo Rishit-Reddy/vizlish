@@ -50,6 +50,11 @@ export const StyledAppViewMain = styled.section<StyledAppViewMainProps>(
     overflow: disableScrolling ? "hidden" : "auto",
     alignItems: "center",
     height: `100dvh`,
+    // ponytail: page canvas reads as a light gray, distinct from bordered
+    // containers' white/card background (styled-components.ts, Block), so
+    // the shadow on those cards is visible. A real theme, not this prototype
+    // override, decides this once the UI kit exists.
+    backgroundColor: theme.colors.secondaryBg,
 
     "&:focus": {
       outline: "none",
