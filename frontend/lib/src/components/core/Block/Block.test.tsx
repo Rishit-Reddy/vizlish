@@ -186,6 +186,9 @@ describe("FlexBoxContainer Block Component", () => {
     expect(screen.getAllByTestId("stVerticalBlock")[0]).toHaveStyle(
       "border: 1px solid rgba(49, 51, 63, 0.2);"
     )
+    expect(screen.getAllByTestId("stVerticalBlock")[0]).toHaveStyle(
+      "box-shadow: 0px 1px 3px rgba(0, 0, 0, 0.06),0px 1px 2px rgba(0, 0, 0, 0.08);"
+    )
   })
 
   describe("VerticalBlock", () => {

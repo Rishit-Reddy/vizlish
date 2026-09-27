@@ -114,6 +114,22 @@ class _TabsSerde:
 
 
 class LayoutsMixin:
+    @gather_metrics("panel")
+    def panel(self, *, key: Key | None = None) -> DeltaGenerator:
+        """Insert a bordered panel that can hold multiple elements.
+
+        Parameters
+        ----------
+        key : str or None
+            An optional string to give this panel a stable identity.
+
+        Returns
+        -------
+        DeltaGenerator
+            A container for elements rendered inside the panel.
+        """
+        return self.container(border=True, key=key)
+
     @gather_metrics("container")
     def container(
         self,
