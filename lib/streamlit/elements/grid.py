@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from streamlit.errors import (
     StreamlitValueError,
@@ -27,6 +27,11 @@ from streamlit.errors import (
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
     from streamlit.elements.lib.layout_utils import Gap
+
+
+# The grid is twelve tracks, as in Tailwind and Bootstrap. A coarser grid is
+# fine; a finer one is not, so this is both the default and the ceiling.
+_MAX_COLUMNS: Final = 12
 
 
 # ponytail: a composition helper over st.columns, not a CSS grid. It buys the
@@ -92,13 +97,13 @@ class Grid:
         return containers[: len(spans)]
 
 
-def grid(columns: int = 12, *, gap: Gap | None = "small") -> Grid:
+def grid(columns: int = _MAX_COLUMNS, *, gap: Gap | None = "small") -> Grid:
     """Create a grid whose rows are placed in terms of column spans.
 
     Parameters
     ----------
     columns : int
-        The number of tracks in the grid. Defaults to 12.
+        The number of tracks in the grid, between 1 and 12. Defaults to 12.
     gap : "xxsmall", "xsmall", "small", "medium", "large", "xlarge", "xxlarge", int, or None
         The gap between containers in a row, matching ``st.columns``.
 
@@ -116,7 +121,7 @@ def grid(columns: int = 12, *, gap: Gap | None = "small") -> Grid:
     >>> header = grid.row(12)[0]
 
     """
-    if columns < 1:
-        raise StreamlitValueOutOfRangeError("columns", columns, 1, 24)
+    if columns < 1 or columns > _MAX_COLUMNS:
+        raise StreamlitValueOutOfRangeError("columns", columns, 1, _MAX_COLUMNS)
 
     return Grid(columns=columns, gap=gap)

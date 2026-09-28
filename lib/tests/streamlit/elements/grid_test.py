@@ -82,3 +82,14 @@ class GridTest(DeltaGeneratorTestCase):
     def test_non_positive_column_count_raises(self):
         with pytest.raises(StreamlitValueOutOfRangeError):
             st.grid(columns=0)
+
+    def test_column_count_above_the_maximum_raises(self):
+        with pytest.raises(StreamlitValueOutOfRangeError):
+            st.grid(columns=13)
+
+    def test_the_maximum_column_count_is_allowed(self):
+        """12 is the documented ceiling, so it must not be rejected."""
+        assert st.grid(columns=12).columns == 12
+
+    def test_a_coarser_grid_is_allowed(self):
+        assert st.grid(columns=6).columns == 6
