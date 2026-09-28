@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
 from streamlit.errors import (
+    StreamlitInvalidParameterTypeError,
     StreamlitValueError,
     StreamlitValueOutOfRangeError,
 )
@@ -32,6 +33,20 @@ if TYPE_CHECKING:
 # The grid is twelve tracks, as in Tailwind and Bootstrap. A coarser grid is
 # fine; a finer one is not, so this is both the default and the ceiling.
 _MAX_COLUMNS: Final = 12
+
+
+def _require_whole_tracks(value: object, parameter: str) -> int:
+    """Return ``value`` as an int, rejecting anything that is not a whole count.
+
+    A fractional count would leave rows that no longer line up with each other,
+    which is the one thing the grid exists to guarantee. ``bool`` is a subclass
+    of ``int``, but ``True`` as a track count is a mistake rather than a 1.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise StreamlitInvalidParameterTypeError(
+            parameter, type(value).__name__, ["int"]
+        )
+    return value
 
 
 # ponytail: a composition helper over st.columns, not a CSS grid. It buys the
@@ -79,6 +94,7 @@ class Grid:
             raise StreamlitValueError("spans", ["at least one column span"])
 
         for span in spans:
+            _require_whole_tracks(span, "span")
             if span < 1 or span > self.columns:
                 raise StreamlitValueOutOfRangeError("span", span, 1, self.columns)
 
@@ -121,6 +137,7 @@ def grid(columns: int = _MAX_COLUMNS, *, gap: Gap | None = "small") -> Grid:
     >>> header = grid.row(12)[0]
 
     """
+    _require_whole_tracks(columns, "columns")
     if columns < 1 or columns > _MAX_COLUMNS:
         raise StreamlitValueOutOfRangeError("columns", columns, 1, _MAX_COLUMNS)
 

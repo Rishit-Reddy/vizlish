@@ -19,7 +19,11 @@ from __future__ import annotations
 import pytest
 
 import streamlit as st
-from streamlit.errors import StreamlitValueError, StreamlitValueOutOfRangeError
+from streamlit.errors import (
+    StreamlitInvalidParameterTypeError,
+    StreamlitValueError,
+    StreamlitValueOutOfRangeError,
+)
 from tests.delta_generator_test_case import DeltaGeneratorTestCase
 
 
@@ -93,3 +97,35 @@ class GridTest(DeltaGeneratorTestCase):
 
     def test_a_coarser_grid_is_allowed(self):
         assert st.grid(columns=6).columns == 6
+
+    def test_a_non_integer_column_count_raises(self):
+        for columns in (1.5, 12.0, "12", None):
+            with self.subTest(columns=columns):
+                with pytest.raises(StreamlitInvalidParameterTypeError):
+                    st.grid(columns=columns)
+
+    def test_a_boolean_column_count_raises(self):
+        """bool passes isinstance(x, int), so it needs rejecting explicitly."""
+        with pytest.raises(StreamlitInvalidParameterTypeError):
+            st.grid(columns=True)
+
+    def test_a_non_integer_span_raises(self):
+        grid = st.grid(columns=12)
+
+        for span in (1.5, 4.0, "4", None):
+            with self.subTest(span=span):
+                with pytest.raises(StreamlitInvalidParameterTypeError):
+                    grid.row(span)
+
+    def test_a_boolean_span_raises(self):
+        grid = st.grid(columns=12)
+
+        with pytest.raises(StreamlitInvalidParameterTypeError):
+            grid.row(True)
+
+    def test_a_fractional_span_cannot_break_row_alignment(self):
+        """The whole point of the grid is that rows line up with each other."""
+        grid = st.grid(columns=12)
+
+        with pytest.raises(StreamlitInvalidParameterTypeError):
+            grid.row(4.5, 7.5)
