@@ -217,9 +217,8 @@ describe("Metric element", () => {
       const props = getProps({ body: "123" })
       render(<Metric {...props} />)
 
-      // Default fontWeight should be 400 (normal) from theme fontWeights
       expect(screen.getByTestId("stMetricValue")).toHaveStyle(
-        "font-weight: 400"
+        `font-weight: ${mockTheme.emotion.fontWeights.metricValueFontWeight}`
       )
     })
 
@@ -227,9 +226,8 @@ describe("Metric element", () => {
       const props = getProps({ body: "123" })
       render(<Metric {...props} />)
 
-      // Default font-size should be metricValueFontSize (2.25rem) from theme fontSizes
       expect(screen.getByTestId("stMetricValue")).toHaveStyle(
-        "font-size: 2.25rem"
+        `font-size: ${mockTheme.emotion.fontSizes.metricValueFontSize}`
       )
     })
   })

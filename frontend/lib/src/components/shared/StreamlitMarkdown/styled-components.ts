@@ -110,6 +110,8 @@ function getMarkdownHeadingDefinitions(
     "h1, h2, h3, h4, h5, h6": {
       fontFamily: theme.genericFonts.headingFont,
       lineHeight: theme.lineHeights.headings,
+      // Inter reads loose at heading sizes without negative tracking.
+      letterSpacing: theme.letterSpacings.tight,
       margin: 0,
       color: "inherit",
     },
@@ -123,7 +125,7 @@ function getMarkdownHeadingDefinitions(
       fontWeight: theme.fontWeights.h1FontWeight,
       padding: isInHorizontalLayout
         ? 0
-        : `${theme.spacing.xl} 0 ${theme.spacing.lg} 0`,
+        : `${theme.spacing.sm} 0 ${theme.spacing.md} 0`,
     },
     "h1 b, h1 strong": {
       // Per Pull Request #9395, setting text to bold in headers
@@ -131,7 +133,7 @@ function getMarkdownHeadingDefinitions(
       fontWeight: theme.fontWeights.h1FontWeight,
     },
     "h2, h3": {
-      letterSpacing: "-0.005em",
+      letterSpacing: theme.letterSpacings.snug,
     },
     h2: {
       fontSize: convertFontSizes(
@@ -142,7 +144,7 @@ function getMarkdownHeadingDefinitions(
       fontWeight: theme.fontWeights.h2FontWeight,
       padding: isInHorizontalLayout
         ? 0
-        : `${theme.spacing.lg} 0 ${theme.spacing.lg} 0`,
+        : `${theme.spacing.sm} 0 ${theme.spacing.sm} 0`,
     },
     h3: {
       fontSize: convertFontSizes(
@@ -154,7 +156,7 @@ function getMarkdownHeadingDefinitions(
       fontWeight: theme.fontWeights.h3FontWeight,
       padding: isInHorizontalLayout
         ? 0
-        : `${theme.spacing.md} 0 ${theme.spacing.lg} 0`,
+        : `${theme.spacing.twoXS} 0 ${theme.spacing.sm} 0`,
     },
     h4: {
       fontSize: convertFontSizes(

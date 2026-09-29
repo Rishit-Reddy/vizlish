@@ -20,6 +20,11 @@ import { MockInstance } from "vitest"
 
 import { CustomThemeConfig } from "@streamlit/protobuf"
 
+import {
+  fonts,
+  fontSizes,
+  fontWeights,
+} from "~lib/theme/primitives/typography"
 import { baseTheme, darkTheme, lightTheme } from "~lib/theme/themeConfigs"
 import { ThemeConfig } from "~lib/theme/types"
 import {
@@ -95,6 +100,9 @@ const mockWindow = (...overrides: object[]): MockInstance => {
 
   return windowSpy
 }
+
+/** px expressed in rem, relative to the theme's own base font size. */
+const pxAsRem = (px: number): string => `${px / fontSizes.baseFontSize}rem`
 
 describe("Styling utils", () => {
   describe("computeSpacingStyle", () => {
@@ -2745,7 +2753,7 @@ describe("createEmotionTheme", () => {
 
     const theme = createEmotionTheme(themeInput)
 
-    expect(theme.fontSizes.baseFontSize).toBe(16)
+    expect(theme.fontSizes.baseFontSize).toBe(fontSizes.baseFontSize)
   })
 
   it.each([
@@ -2804,27 +2812,69 @@ describe("createEmotionTheme", () => {
     // Test valid headingFontSize values
     [
       ["3rem", "2.875rem"],
-      ["3rem", "2.875rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        "3rem",
+        "2.875rem",
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       ["3REM", "2.875REM"],
-      ["3rem", "2.875rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        "3rem",
+        "2.875rem",
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       ["50px", "45px"],
-      ["3.125rem", "2.8125rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        pxAsRem(50),
+        pxAsRem(45),
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       ["50PX", "45PX"],
-      ["3.125rem", "2.8125rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        pxAsRem(50),
+        pxAsRem(45),
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       ["50", "45"],
-      ["3.125rem", "2.8125rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        pxAsRem(50),
+        pxAsRem(45),
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       ["39.5px", "32.8px", "24.2px"],
-      ["2.46875rem", "2.05rem", "1.5125rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        pxAsRem(39.5),
+        pxAsRem(32.8),
+        pxAsRem(24.2),
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
   ])(
     "correctly applies headingFontSizes '%s'",
@@ -2849,32 +2899,67 @@ describe("createEmotionTheme", () => {
     [
       "h1FontSize",
       ["Invalid"],
-      ["2.75rem", "2.25rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        fontSizes.h1FontSize,
+        fontSizes.h2FontSize,
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       "h2FontSize",
       ["3REM", "Invalid"],
-      ["3rem", "2.25rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        "3rem",
+        fontSizes.h2FontSize,
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       "h3FontSize",
       ["3rem", "2.875rem", "Invalid"],
-      ["3rem", "2.875rem", "1.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        "3rem",
+        "2.875rem",
+        fontSizes.h3FontSize,
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       "h4FontSize",
       ["3rem", "2.875rem", "2.75rem", "Invalid"],
-      ["3rem", "2.875rem", "2.75rem", "1.5rem", "1.25rem", "1rem"],
+      [
+        "3rem",
+        "2.875rem",
+        "2.75rem",
+        fontSizes.h4FontSize,
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       "h5FontSize",
       ["3rem", "2.875rem", "2.75rem", "2.25rem", "Invalid"],
-      ["3rem", "2.875rem", "2.75rem", "2.25rem", "1.25rem", "1rem"],
+      [
+        "3rem",
+        "2.875rem",
+        "2.75rem",
+        "2.25rem",
+        fontSizes.h5FontSize,
+        fontSizes.h6FontSize,
+      ],
     ],
     [
       "h6FontSize",
       ["3rem", "2.875rem", "2.75rem", "2.25rem", "2rem", "Invalid"],
-      ["3rem", "2.875rem", "2.75rem", "2.25rem", "2rem", "1rem"],
+      ["3rem", "2.875rem", "2.75rem", "2.25rem", "2rem", fontSizes.h6FontSize],
     ],
   ])(
     "logs a warning and falls back to default for any invalid headingFontSizes '%s'",
@@ -3368,7 +3453,9 @@ describe("createEmotionTheme", () => {
   it("uses default metricValueFontSize if not configured", () => {
     const theme = createEmotionTheme({})
 
-    expect(theme.fontSizes.metricValueFontSize).toBe("2.25rem")
+    expect(theme.fontSizes.metricValueFontSize).toBe(
+      fontSizes.metricValueFontSize
+    )
   })
 
   it.each(["invalid", "rem", "px", " ", "0px", "0rem"])(
@@ -3384,7 +3471,9 @@ describe("createEmotionTheme", () => {
       expect(logWarningSpy).toHaveBeenCalledWith(
         `Invalid size passed for metricValueFontSize in theme: ${metricValueFontSize}. Falling back to default metricValueFontSize.`
       )
-      expect(theme.fontSizes.metricValueFontSize).toBe("2.25rem")
+      expect(theme.fontSizes.metricValueFontSize).toBe(
+        fontSizes.metricValueFontSize
+      )
     }
   )
 
@@ -3401,7 +3490,9 @@ describe("createEmotionTheme", () => {
       expect(logWarningSpy).toHaveBeenCalledWith(
         `Invalid metricValueFontSize: ${metricValueFontSize} in theme. The metricValueFontSize must be greater than 0. Falling back to default metricValueFontSize.`
       )
-      expect(theme.fontSizes.metricValueFontSize).toBe("2.25rem")
+      expect(theme.fontSizes.metricValueFontSize).toBe(
+        fontSizes.metricValueFontSize
+      )
     }
   )
 
@@ -3418,7 +3509,9 @@ describe("createEmotionTheme", () => {
   it("uses default metricValueFontWeight if not configured", () => {
     const theme = createEmotionTheme({})
 
-    expect(theme.fontWeights.metricValueFontWeight).toBe(400)
+    expect(theme.fontWeights.metricValueFontWeight).toBe(
+      fontWeights.metricValueFontWeight
+    )
   })
 
   it.each([50, 950, -100])(
@@ -3434,7 +3527,9 @@ describe("createEmotionTheme", () => {
       expect(logWarningSpy).toHaveBeenCalledWith(
         `Invalid metricValueFontWeight: ${metricValueFontWeight} in theme. The metricValueFontWeight must be an integer 100-900, and an increment of 50. Falling back to default font weight.`
       )
-      expect(theme.fontWeights.metricValueFontWeight).toBe(400)
+      expect(theme.fontWeights.metricValueFontWeight).toBe(
+        fontWeights.metricValueFontWeight
+      )
     }
   )
 
@@ -3451,7 +3546,9 @@ describe("createEmotionTheme", () => {
       expect(logWarningSpy).toHaveBeenCalledWith(
         `Invalid metricValueFontWeight: ${metricValueFontWeight} in theme. The metricValueFontWeight must be an integer 100-900, and an increment of 50. Falling back to default font weight.`
       )
-      expect(theme.fontWeights.metricValueFontWeight).toBe(400)
+      expect(theme.fontWeights.metricValueFontWeight).toBe(
+        fontWeights.metricValueFontWeight
+      )
     }
   )
 
@@ -3477,7 +3574,7 @@ describe("createEmotionTheme", () => {
     const theme = createEmotionTheme(themeInput)
 
     expect(theme.genericFonts.bodyFont).toBe(
-      'Body Font Test, "Source Sans", sans-serif'
+      `Body Font Test, ${fonts.sansSerif}`
     )
   })
 
@@ -3501,7 +3598,7 @@ describe("createEmotionTheme", () => {
     const theme = createEmotionTheme(themeInput)
 
     expect(theme.genericFonts.headingFont).toBe(
-      'Heading Font Test, "Source Sans", sans-serif'
+      `Heading Font Test, ${fonts.sansSerif}`
     )
   })
 
@@ -3523,7 +3620,7 @@ describe("toThemeInput", () => {
     const { colors } = lightTheme.emotion
     expect(toThemeInput(lightTheme.emotion)).toEqual({
       primaryColor: colors.primary,
-      bodyFont: `"Source Sans", sans-serif`,
+      bodyFont: fonts.sansSerif,
       backgroundColor: colors.bgColor,
       secondaryBackgroundColor: colors.secondaryBg,
       textColor: colors.bodyText,
@@ -3626,29 +3723,29 @@ describe("theme overrides", () => {
 describe("parseFont", () => {
   it.each([
     // Test standard font mappings
-    ["sans-serif", '"Source Sans", sans-serif'],
-    ["Sans-Serif", '"Source Sans", sans-serif'], // Case insensitive
-    ["SANS-SERIF", '"Source Sans", sans-serif'], // All caps
-    ["sans serif", '"Source Sans", sans-serif'], // With space
+    ["sans-serif", fonts.sansSerif],
+    ["Sans-Serif", fonts.sansSerif], // Case insensitive
+    ["SANS-SERIF", fonts.sansSerif], // All caps
+    ["sans serif", fonts.sansSerif], // With space
     ["serif", '"Source Serif", serif'],
     ["monospace", '"Source Code Pro", monospace'],
     // Test fonts that aren't in the map (should always append Streamlit default as fallback)
-    ["Arial", 'Arial, "Source Sans", sans-serif'],
-    ["Helvetica", 'Helvetica, "Source Sans", sans-serif'],
-    ["Times New Roman", 'Times New Roman, "Source Sans", sans-serif'],
-    ["Comic Sans MS", 'Comic Sans MS, "Source Sans", sans-serif'],
+    ["Arial", `Arial, ${fonts.sansSerif}`],
+    ["Helvetica", `Helvetica, ${fonts.sansSerif}`],
+    ["Times New Roman", `Times New Roman, ${fonts.sansSerif}`],
+    ["Comic Sans MS", `Comic Sans MS, ${fonts.sansSerif}`],
     // Empty string should return just the fallback font
-    ["", '"Source Sans", sans-serif'],
+    ["", fonts.sansSerif],
     // Whitespace-only string should also return just the fallback font
-    ["   ", '"Source Sans", sans-serif'],
+    ["   ", fonts.sansSerif],
     // Test fonts that already have fallbacks (should still append Streamlit default as final fallback)
     [
       '"Roboto", Arial, sans-serif',
-      '"Roboto", Arial, sans-serif, "Source Sans", sans-serif',
+      `"Roboto", Arial, sans-serif, ${fonts.sansSerif}`,
     ],
     [
       "Arial, Helvetica, sans-serif",
-      'Arial, Helvetica, sans-serif, "Source Sans", sans-serif',
+      `Arial, Helvetica, sans-serif, ${fonts.sansSerif}`,
     ],
   ])("correctly maps '%s' to '%s'", (input, expected) => {
     expect(parseFont(input)).toBe(expected)
@@ -3662,7 +3759,7 @@ describe("parseFont", () => {
 
   it("appends fallback even to fonts that already have commas", () => {
     expect(parseFont('"My Font", Arial')).toBe(
-      '"My Font", Arial, "Source Sans", sans-serif'
+      `"My Font", Arial, ${fonts.sansSerif}`
     )
   })
 })

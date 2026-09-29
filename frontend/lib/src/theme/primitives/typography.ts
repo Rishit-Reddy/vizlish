@@ -15,7 +15,7 @@
  */
 
 export const fonts: { [key: string]: string } = {
-  sansSerif: '"Source Sans", sans-serif',
+  sansSerif: '"Inter", "Source Sans", sans-serif',
   monospace: '"Source Code Pro", monospace',
   serif: '"Source Serif", serif',
   materialIcons: "Material Symbols Rounded",
@@ -31,7 +31,8 @@ export const genericFonts = {
 export const fontSizes = {
   // baseFontSize equals to md, but in pixels (this value can also be configured by the user)
   // The baseFontSize should only be used in global styles.
-  baseFontSize: 16,
+  // 14px, not 16: dashboard density. Article-length prose is not the use case.
+  baseFontSize: 14,
   twoSm: "0.75rem",
   sm: "0.875rem",
   md: "1rem",
@@ -47,14 +48,16 @@ export const fontSizes = {
   inlineCodeFontSize: "0.75em",
 
   // Header font sizes - unaffected by baseFontSize, configured via headingFontSizes
-  h1FontSize: "2.75rem",
-  h2FontSize: "2.25rem",
-  h3FontSize: "1.75rem",
-  h4FontSize: "1.5rem",
-  h5FontSize: "1.25rem",
-  h6FontSize: "1rem",
+  // Scaled down from upstream's article-sized headings: a dashboard panel title
+  // sits next to its data, it does not open a page.
+  h1FontSize: "1.5rem",
+  h2FontSize: "1.25rem",
+  h3FontSize: "1.125rem",
+  h4FontSize: "1rem",
+  h5FontSize: "0.875rem",
+  h6FontSize: "0.8125rem",
 
-  metricValueFontSize: "2.25rem",
+  metricValueFontSize: "1.75rem",
 }
 
 export const fontWeights = {
@@ -74,7 +77,14 @@ export const fontWeights = {
   h4FontWeight: 600,
   h5FontWeight: 600,
   h6FontWeight: 600,
-  metricValueFontWeight: 400,
+  metricValueFontWeight: 600,
+}
+
+export const letterSpacings = {
+  tight: "-0.02em",
+  snug: "-0.01em",
+  normal: "0",
+  wide: "0.04em",
 }
 
 export const lineHeights = {

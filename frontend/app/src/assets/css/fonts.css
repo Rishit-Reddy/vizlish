@@ -41,6 +41,18 @@
     format("woff2");
 }
 
+/* Sans (UI font), variable weight. Self-hosted: a Google Fonts CDN link would
+ * leak visitor IPs to a third party, which we cannot do in an EU research tool. */
+
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  /* IMPORTANT: Always use a relative path! */
+  src: url("../fonts/Inter/InterVariable.woff2") format("woff2");
+}
+
 /* Sans, regular */
 
 @font-face {

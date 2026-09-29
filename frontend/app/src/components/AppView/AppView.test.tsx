@@ -469,29 +469,29 @@ describe("AppView element", () => {
     }
 
     describe("non-embedded apps", () => {
-      it("uses 6rem top padding by default", () => {
+      it("uses 1.5rem top padding by default", () => {
         render(<AppView {...getProps({ embedded: false })} />)
         const style = getMainBlockContainerStyle()
-        expect(style.paddingTop).toEqual("6rem")
+        expect(style.paddingTop).toEqual("1.5rem")
       })
 
-      it("uses 6rem top padding regardless of showPadding", () => {
+      it("uses 1.5rem top padding regardless of showPadding", () => {
         render(
           <AppView {...getProps({ embedded: false, showPadding: true })} />
         )
         const style = getMainBlockContainerStyle()
-        expect(style.paddingTop).toEqual("6rem")
+        expect(style.paddingTop).toEqual("1.5rem")
       })
 
-      it("uses 6rem top padding regardless of showToolbar", () => {
+      it("uses 1.5rem top padding regardless of showToolbar", () => {
         render(
           <AppView {...getProps({ embedded: false, showToolbar: true })} />
         )
         const style = getMainBlockContainerStyle()
-        expect(style.paddingTop).toEqual("6rem")
+        expect(style.paddingTop).toEqual("1.5rem")
       })
 
-      it("uses 8rem top padding when top nav is showing (>1 page)", () => {
+      it("uses 4rem top padding when top nav is showing (>1 page)", () => {
         renderAppView(
           {
             embedded: false,
@@ -507,10 +507,10 @@ describe("AppView element", () => {
           }
         )
         const style = getMainBlockContainerStyle()
-        expect(style.paddingTop).toEqual("8rem")
+        expect(style.paddingTop).toEqual("4rem")
       })
 
-      it("uses 6rem top padding when top nav is not showing (single page)", () => {
+      it("uses 1.5rem top padding when top nav is not showing (single page)", () => {
         renderAppView(
           {
             embedded: false,
@@ -523,10 +523,10 @@ describe("AppView element", () => {
           }
         )
         const style = getMainBlockContainerStyle()
-        expect(style.paddingTop).toEqual("6rem")
+        expect(style.paddingTop).toEqual("1.5rem")
       })
 
-      it("uses 6rem top padding regardless of sidebar content (hasSidebar does not affect non-embedded)", () => {
+      it("uses 1.5rem top padding regardless of sidebar content (hasSidebar does not affect non-embedded)", () => {
         const sidebarElement = new ElementNode(
           makeElementWithInfoText("sidebar!"),
           ForwardMsgMetadata.create({}),
@@ -561,7 +561,7 @@ describe("AppView element", () => {
           }
         )
         const style = getMainBlockContainerStyle()
-        expect(style.paddingTop).toEqual("6rem") // Should be 6rem, not affected by sidebar
+        expect(style.paddingTop).toEqual("1.5rem") // Should be 1.5rem, not affected by sidebar
       })
     })
 
