@@ -120,8 +120,8 @@ class LayoutsMixin:
 
         Parameters
         ----------
-        key : str or None
-            An optional string to give this panel a stable identity.
+        key : str, int, or None
+            An optional string or integer to give this panel a stable identity.
 
         Returns
         -------
