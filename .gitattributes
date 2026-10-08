@@ -29,6 +29,8 @@
 *.bz2   binary
 *.xz    binary
 *.7z    binary
+*.nii   binary
+*.nii.gz binary
 *.woff  binary
 *.woff2 binary
 *.ttf   binary

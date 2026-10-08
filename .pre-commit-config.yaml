@@ -213,7 +213,10 @@ repos:
           |^proto/streamlit/proto/openmetrics_data_model.proto$
           |\.snap$
       - id: check-added-large-files
-        exclude: ^uv\.lock$
+        exclude: |
+          (?x)
+          ^uv\.lock$
+          |^vite-react-cornerstone3d/public/(hippo_shifted\.nii|multi_region_mask\.nii)$
       - id: check-json
         # Note that this should be the same as the check-json5 hook's files
         # property
