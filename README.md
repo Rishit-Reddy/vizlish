@@ -70,6 +70,12 @@ For hot reload while working on the engine itself:
 make debug path/to/app.py
 ```
 
+## Example dashboard
+
+For a runnable organ-level results dashboard, see the
+[organ metrics browser](examples/body_composition/README.md). It uses synthetic
+measurements with linked cohort filters, raw/refined trends, and CSV exports.
+
 ## Building a widget
 
 Widgets are HTML + CSS + JS plus a small Python wrapper, registered through

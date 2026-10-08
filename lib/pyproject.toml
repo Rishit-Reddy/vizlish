@@ -178,6 +178,7 @@ streamlit = [
 # Used when running pytest with -c lib/pyproject.toml from repo root.
 
 [tool.pytest.ini_options]
+pythonpath = [".."]
 testpaths = ["tests"]
 # Required for pytest-asyncio to use function-scoped event loops by default
 asyncio_default_fixture_loop_scope = "function"
