@@ -16,6 +16,7 @@ def volume_viewer(
     mask_url: str | None = None,
     *,
     labels: dict[int, str] | None = None,
+    window: tuple[float, float] | None = None,
     key: str,
     height: int = 620,
 ) -> Any:
@@ -40,6 +41,7 @@ def volume_viewer(
             "base_url": base_url,
             "mask_url": mask_url,
             "labels": {str(k): v for k, v in (labels or {}).items()},
+            "window": list(window) if window else None,
         },
         height=height,
         on_click_change=lambda: None,

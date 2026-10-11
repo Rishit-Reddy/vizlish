@@ -30,6 +30,7 @@ interface ViewerData {
   base_url: string
   mask_url?: string
   labels?: Record<string, string> // label value -> display name
+  window?: [number, number] // initial display range [lower, upper], e.g. CT HU
 }
 
 interface Component {
@@ -182,6 +183,9 @@ export default function (component: Component) {
     await load(data.base_url, baseVolumeId)
     if (disposed) return
     await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], [viewportId])
+    if (data.window) {
+      viewport().setProperties({ voiRange: { lower: data.window[0], upper: data.window[1] } })
+    }
 
     if (data.mask_url) {
       const mask = await load(data.mask_url, maskVolumeId)
