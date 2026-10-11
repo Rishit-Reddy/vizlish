@@ -1,10 +1,11 @@
 # ruff: noqa: INP001
 """Browse the 10-subject CT dataset: CT + one of its segmentations, with hover.
 
-Needs the dataset extracted to data/real/ and serve.py running (see app.py).
-    uv run vizlish run examples/cornerstone/real_data.py
+Needs the dataset extracted to data/real/ (see app.py for setup).
+    uv run vizlish run examples/cornerstone/real_data.py --global.developmentMode false
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -38,9 +39,29 @@ mask = right.selectbox(
 )
 template = MASKS[mask]
 
+
+@vz.cache_data
+def organ_names(subject_id: str) -> dict[int, str]:
+    """Label value -> organ name for total.nii.gz.
+
+    Label i is the i-th organ in the subject's total-measurements.json; checked
+    against the label volumes for two subjects (all 104 match).
+    """
+    path = (
+        ROOT / "images" / "BOA_segmentations" / subject_id / "total-measurements.json"
+    )
+    organs = json.loads(path.read_text())["segmentations"]["total"]
+    return {
+        i: name.replace("_", " ").capitalize()
+        for i, name in enumerate(list(organs)[:104], 1)
+    }
+
+
 result = volume_viewer(
     f"{URL}/{subject}_BL_img_00.nii.gz",
     f"{URL}/{template.format(id=subject)}" if template else None,
+    # Names are only known for the organ segmentation; other masks show label numbers.
+    labels=organ_names(subject) if template and "total" in template else None,
     window=(-160, 240),  # soft-tissue CT window in HU
     key="ct",
 )

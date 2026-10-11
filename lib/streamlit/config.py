@@ -629,7 +629,9 @@ _create_option(
                         Streamlit Community Cloud) or through st.set_page_config.
                         If there are no options left, hide the menu.
     """,
-    default_val="auto",
+    # Vizlish: "viewer" hides Deploy, Rerun and Clear cache; upstream's default
+    # is "auto". ("minimal" would also hide the theme control.)
+    default_val="viewer",
     type_=str,
     scriptable=True,
 )
