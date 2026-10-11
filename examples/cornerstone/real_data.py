@@ -11,10 +11,10 @@ from pathlib import Path
 import vizlish as vz
 
 sys.path.insert(0, str(Path(__file__).parent))
-from viewer import volume_viewer
+from viewer import serve_data, volume_viewer
 
 ROOT = Path(__file__).parent / "data" / "real" / "dataset_for_visualization_project"
-URL = "http://localhost:8000/real/dataset_for_visualization_project/images"
+URL = f"http://localhost:{serve_data()}/real/dataset_for_visualization_project/images"
 MASKS = {
     "None": None,
     "mask_00 (unknown, to check)": "{id}_BL_mask_00.nii.gz",

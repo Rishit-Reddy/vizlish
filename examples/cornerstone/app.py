@@ -19,9 +19,9 @@ from pathlib import Path
 import vizlish as vz
 
 sys.path.insert(0, str(Path(__file__).parent))
-from viewer import volume_viewer
+from viewer import serve_data, volume_viewer
 
-DATA = "http://localhost:8000"
+DATA = f"http://localhost:{serve_data()}"
 
 vz.title("Volume viewer")
 overlay = vz.toggle("Segmentation overlay", value=True)

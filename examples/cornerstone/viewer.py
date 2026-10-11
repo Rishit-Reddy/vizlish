@@ -3,12 +3,33 @@
 
 from __future__ import annotations
 
+import functools
+import http.server
+import threading
 from pathlib import Path
 from typing import Any
 
 import vizlish as vz
+from serve import CORSHandler
 
 _BUNDLE = Path(__file__).parent / "web" / "dist" / "viewer.js"
+DATA_DIR = Path(__file__).parent / "data"
+
+
+@vz.cache_resource
+def serve_data(port: int = 8000) -> int:
+    """Serve ./data with CORS from a background thread, once per process.
+
+    Stand-in for object storage. If the port is taken (e.g. serve.py is already
+    running), assume that server is the one we want.
+    """
+    handler = functools.partial(CORSHandler, directory=str(DATA_DIR))
+    try:
+        server = http.server.ThreadingHTTPServer(("", port), handler)
+    except OSError:
+        return port
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return port
 
 
 def volume_viewer(
