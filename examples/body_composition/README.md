@@ -12,13 +12,66 @@ clinical models, or GWAS.
 
 ## Run
 
-Run commands from the repository root, after completing the engine build in
-the root README (`make python-init`, `make protobuf`, `make frontend`):
+Use the PR branch, not `main`. In an existing clone:
+
+```sh
+git fetch origin
+git switch feat/organ-metrics-browser
+git pull --ff-only origin feat/organ-metrics-browser
+```
+
+For a new checkout:
+
+```sh
+git clone --branch feat/organ-metrics-browser https://github.com/Rishit-Reddy/vizlish.git
+cd vizlish
+```
+
+Run all remaining commands from the repository root. First-time setup requires
+Python 3.10 or newer, `uv`, Node.js 24 (see `.nvmrc`), Corepack with Yarn 4,
+`protoc` 3.20 or newer, GNU Make, Bash, and `rsync`. These are system tools;
+installing Python dependencies alone does not provide them. On Windows, use
+WSL with a Linux checkout for the Make/Bash build steps.
+
+Build the engine once (or rebuild after changes to its frontend/protobufs):
+
+```sh
+make python-init
+make frontend-init
+make protobuf
+make frontend
+```
+
+Generate the example data and start the server:
 
 ```sh
 uv run python examples/body_composition/synth_study.py
 uv run vizlish run examples/body_composition/app.py --global.developmentMode false
 ```
+
+Open the local URL printed in the terminal, normally `http://localhost:8501`.
+Keep the terminal running; Ctrl+C stops the server. The initial view should
+show liver measurements, cohort counts, raw/refined charts, a results table,
+and a CSV download button. No collaborator ZIP or external dataset is needed:
+the generator creates all three required files locally.
+
+If port 8501 is occupied, append `--server.port 8502` to the server command
+and open the printed URL. For a remote development machine, forward the
+server port using that environment's port-forwarding tools.
+
+### Troubleshooting
+
+- Missing `vizlish` command or Python imports: run `make python-init` and launch
+  through `uv run` from the repository root.
+- Missing protobuf modules: run `make protobuf` after Python and frontend setup.
+- Missing frontend assets or a page that fails to load: finish `make frontend`
+  and restart the server. Keep `--global.developmentMode false` in the command.
+- Dataset loading error: rerun the generator. If
+  `VIZLISH_BODY_COMPOSITION_DATA` is set, it must point to a directory containing
+  `subjects.parquet`, `organs.csv`, and `dataset.json`; otherwise unset it to
+  use the default generated files.
+- Unsupported Node version or missing Corepack, `protoc`, or `rsync`: install
+  the required system tool before retrying the corresponding build step.
 
 For engine development with hot reload:
 
