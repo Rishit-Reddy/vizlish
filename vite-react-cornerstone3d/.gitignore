@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Toy genotype matrix (simulated, 20 MB); keep local copies out of git
+public/example_data_GWAS.csv
