@@ -54,6 +54,8 @@ interface Component {
 }
 
 interface Live {
+  /** Which copy of this module mounted the viewer; a rebuilt bundle is a new copy. */
+  module: string
   dispose: () => void
   /** True when `next` only differs in props that can change without reloading volumes. */
   accepts: (next: ViewerData) => boolean
@@ -113,19 +115,25 @@ let instance = 0
 // theme changes, and runs the returned cleanup only on unmount. A call that only
 // changes the selection or hover details updates the live instance in place (the
 // volumes stay loaded); any other change disposes it and mounts a new one.
-const live = new WeakMap<object, Live>()
+// The registry lives on the container under a global symbol, not in a module
+// variable: a rebuilt bundle is a new copy of this module, and it must still find
+// (and dispose) the viewer an older copy mounted there.
+const LIVE = Symbol.for("vizlish.volumeViewer")
+const MODULE = Math.random().toString(36).slice(2)
+type Holder = { [LIVE]?: Live }
 
 export default function (component: Component) {
   const { data, parentElement, setTriggerValue } = component
-  const prev = live.get(parentElement)
-  if (prev?.accepts(data)) {
+  const holder = parentElement as unknown as Holder
+  const prev = holder[LIVE]
+  if (prev?.module === MODULE && prev.accepts(data)) {
     prev.update(data, setTriggerValue)
     return prev.dispose
   }
   prev?.dispose()
   let cur = data
   let trigger = setTriggerValue
-  const id = `vz${++instance}`
+  const id = `vz${MODULE}${++instance}`
   const engineId = `${id}-engine`
   const viewportId = `${id}-vp`
   const toolGroupId = `${id}-tools`
@@ -454,7 +462,7 @@ export default function (component: Component) {
   const dispose = () => {
     if (disposed) return
     disposed = true
-    live.delete(parentElement)
+    if (holder[LIVE]?.dispose === dispose) delete holder[LIVE]
     ac.abort()
     try {
       segmentation.removeSegmentation(segId)
@@ -468,7 +476,8 @@ export default function (component: Component) {
     }
     root.remove()
   }
-  live.set(parentElement, {
+  holder[LIVE] = {
+    module: MODULE,
     dispose,
     accepts: (next) =>
       next.base_url === data.base_url &&
@@ -479,6 +488,6 @@ export default function (component: Component) {
       trigger = t
       applySelection()
     },
-  })
+  }
   return dispose
 }
