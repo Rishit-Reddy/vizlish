@@ -7,10 +7,13 @@ import functools
 import http.server
 import threading
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import vizlish as vz
 from serve import CORSHandler
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _BUNDLE = Path(__file__).parent / "web" / "dist" / "viewer.js"
 DATA_DIR = Path(__file__).parent / "data"
@@ -38,6 +41,9 @@ def volume_viewer(
     *,
     labels: dict[int, str] | None = None,
     window: tuple[float, float] | None = None,
+    selected: int | None = None,
+    organs: dict[int, dict[str, Any]] | None = None,
+    on_click: Callable[[], None] | None = None,
     key: str,
     height: int = 620,
 ) -> Any:
@@ -46,6 +52,11 @@ def volume_viewer(
     The browser fetches both URLs itself (they need CORS headers); nothing
     pixel-sized passes through Python. ``result.click`` carries the clicked
     voxel as ``{"ijk": [i, j, k], "value": v, "label": l}``.
+
+    ``selected`` is a label value: only that label stays visible and the view
+    scrolls to it (changing it does not reload the volumes). ``organs`` maps a
+    label value to the details shown in the hover popup. ``on_click`` runs
+    before the next rerun, so it may set widget state.
     """
     if not _BUNDLE.exists():
         raise FileNotFoundError(
@@ -63,7 +74,9 @@ def volume_viewer(
             "mask_url": mask_url,
             "labels": {str(k): v for k, v in (labels or {}).items()},
             "window": list(window) if window else None,
+            "selected": selected,
+            "organs": {str(k): v for k, v in (organs or {}).items()},
         },
         height=height,
-        on_click_change=lambda: None,
+        on_click_change=on_click or (lambda: None),
     )

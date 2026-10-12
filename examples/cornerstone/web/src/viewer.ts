@@ -26,17 +26,54 @@ import {
   createNiftiImageIdsAndCacheMetadata,
 } from "@cornerstonejs/nifti-volume-loader"
 
+// Per-organ details shown in the hover popup. `gwas` is whatever the study
+// supplies; the demo marks it synthetic.
+interface Organ {
+  name: string
+  measured?: [string, string][] // label, formatted value
+  gwas?: {
+    note?: string
+    points: [number, number, number][] // chromosome (0-21), position (0-1), -log10 p
+    hits: string[][]
+  }
+}
+
 interface ViewerData {
   base_url: string
   mask_url?: string
   labels?: Record<string, string> // label value -> display name
   window?: [number, number] // initial display range [lower, upper], e.g. CT HU
+  selected?: number | null // show only this label and scroll to it; null shows all
+  organs?: Record<string, Organ> // label value -> hover details
 }
 
 interface Component {
   data: ViewerData
   parentElement: HTMLElement | ShadowRoot
   setTriggerValue: (name: string, value: unknown) => void
+}
+
+interface Live {
+  dispose: () => void
+  /** True when `next` only differs in props that can change without reloading volumes. */
+  accepts: (next: ViewerData) => boolean
+  update: (next: ViewerData, trigger: Component["setTriggerValue"]) => void
+}
+
+const SIGNIFICANCE = 7.3 // -log10(5e-8), the genome-wide line
+
+// Mini Manhattan plot for the hover popup.
+function manhattanSvg(points: [number, number, number][]): string {
+  const [w, h] = [230, 74]
+  const dots = points
+    .map(([chr, pos, y]) => {
+      const cx = ((chr + pos) / 22) * w
+      const cy = h - 6 - (Math.min(y, 12) / 12) * (h - 12)
+      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="1.4" fill="${chr % 2 ? "#7fb3ff" : "#ffb86b"}"/>`
+    })
+    .join("")
+  const ty = h - 6 - (SIGNIFICANCE / 12) * (h - 12)
+  return `<svg width="${w}" height="${h}" style="display:block;margin-top:4px"><line x1="0" x2="${w}" y1="${ty}" y2="${ty}" stroke="#ff6b6b" stroke-dasharray="3 3" stroke-width=".7"/>${dots}</svg>`
 }
 
 const ORIENTATIONS = {
@@ -73,14 +110,21 @@ function labelColor(index: number): Types.Color {
 let instance = 0
 
 // Vizlish re-invokes this function in the same container whenever `data` or the
-// theme changes, and runs the returned cleanup only on unmount. So each call
-// first disposes the instance it replaces. ponytail: a re-run reloads volumes;
-// keep the engine and diff the URLs if that gets slow.
-const live = new WeakMap<object, () => void>()
+// theme changes, and runs the returned cleanup only on unmount. A call that only
+// changes the selection or hover details updates the live instance in place (the
+// volumes stay loaded); any other change disposes it and mounts a new one.
+const live = new WeakMap<object, Live>()
 
 export default function (component: Component) {
   const { data, parentElement, setTriggerValue } = component
-  live.get(parentElement)?.()
+  const prev = live.get(parentElement)
+  if (prev?.accepts(data)) {
+    prev.update(data, setTriggerValue)
+    return prev.dispose
+  }
+  prev?.dispose()
+  let cur = data
+  let trigger = setTriggerValue
   const id = `vz${++instance}`
   const engineId = `${id}-engine`
   const viewportId = `${id}-vp`
@@ -93,7 +137,10 @@ export default function (component: Component) {
   root.style.cssText = "font:13px system-ui,sans-serif"
   root.innerHTML = `
     <div data-r="bar" style="display:flex;gap:6px;margin-bottom:6px"></div>
-    <div data-r="vp" style="width:100%;height:480px;background:#000"></div>
+    <div style="position:relative">
+      <div data-r="vp" style="width:100%;height:480px;background:#000"></div>
+      <div data-r="pop" style="display:none;position:absolute;z-index:5;pointer-events:none;max-width:260px;padding:8px 10px;border-radius:8px;background:rgba(18,18,22,.94);color:#f2f2f2;font-size:12px;line-height:1.45;border:1px solid rgba(255,255,255,.18)"></div>
+    </div>
     <input data-r="slice" type="range" min="0" max="0" value="0" style="width:100%;margin-top:6px">
     <div data-r="info" style="font-family:ui-monospace,monospace;min-height:1.4em">Loading…</div>`
   parentElement.appendChild(root)
@@ -101,10 +148,15 @@ export default function (component: Component) {
   const element = q("vp") as HTMLDivElement
   const slider = q("slice") as HTMLInputElement
   const info = q("info")
+  const pop = q("pop")
   element.oncontextmenu = (e) => e.preventDefault()
 
   let engine: RenderingEngine | undefined
   let disposed = false
+  let ready = false // volumes loaded and overlay attached
+  let present: number[] = [] // label values that occur in the mask
+  const centroid = new Map<number, [number, number, number]>() // label -> mean ijk
+  const anchor = new Map<number, [number, number, number]>() // label -> voxel of it nearest the mean
   const ac = new AbortController()
 
   const viewport = () => engine?.getViewport(viewportId) as Types.IVolumeViewport
@@ -136,15 +188,123 @@ export default function (component: Component) {
     const r = element.getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
-  const labelName = (v: number) => data.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
+  const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
 
   const describe = (e: MouseEvent) => {
     const p = canvasPoint(e)
     const base = probe(baseVolumeId, p)
     if (!base) return undefined
-    const mask = data.mask_url ? probe(maskVolumeId, p) : undefined
+    const mask = cur.mask_url ? probe(maskVolumeId, p) : undefined
     const label = mask ? Math.round(mask.value) : undefined
     return { ijk: base.ijk, value: base.value, label }
+  }
+
+  const labelmap = () => cache.getVolume(maskVolumeId) as Types.IImageVolume | undefined
+
+  // One pass over the labelmap: which labels occur, and each one's mean voxel.
+  // ponytail: scans every voxel (~70M for a whole-body CT); precompute if it shows up.
+  const scanLabels = (mask: Types.IImageVolume, max: number) => {
+    const scalars = mask.voxelManager!.getCompleteScalarDataArray!() as ArrayLike<number>
+    const [nx, ny] = mask.dimensions
+    const [count, si, sj, sk] = [0, 1, 2, 3].map(() => new Float64Array(max + 1))
+    let [i, j, k] = [0, 0, 0]
+    for (let idx = 0; idx < scalars.length; idx++) {
+      const v = scalars[idx]
+      if (v > 0) {
+        count[v]++
+        si[v] += i
+        sj[v] += j
+        sk[v] += k
+      }
+      if (++i === nx) {
+        i = 0
+        if (++j === ny) {
+          j = 0
+          k++
+        }
+      }
+    }
+    present = []
+    for (let l = 1; l <= max; l++) {
+      if (!count[l]) continue
+      present.push(l)
+      centroid.set(l, [si[l] / count[l], sj[l] / count[l], sk[l] / count[l]])
+    }
+  }
+
+  // The label's voxel closest to its mean: a curved organ's mean can lie outside it.
+  const locate = (label: number) => {
+    const known = anchor.get(label)
+    const mean = centroid.get(label)
+    const mask = labelmap()
+    if (known || !mean || !mask) return known
+    const scalars = mask.voxelManager!.getCompleteScalarDataArray!() as ArrayLike<number>
+    const [nx, ny] = mask.dimensions
+    let [i, j, k, best] = [0, 0, 0, Infinity]
+    let hit: [number, number, number] = [mean[0], mean[1], mean[2]]
+    for (let idx = 0; idx < scalars.length; idx++) {
+      if (scalars[idx] === label) {
+        const d = (i - mean[0]) ** 2 + (j - mean[1]) ** 2 + (k - mean[2]) ** 2
+        if (d < best) [best, hit] = [d, [i, j, k]]
+      }
+      if (++i === nx) {
+        i = 0
+        if (++j === ny) {
+          j = 0
+          k++
+        }
+      }
+    }
+    anchor.set(label, hit)
+    return hit
+  }
+
+  // Show only the selected label and scroll to it; null shows every label.
+  let applied: number | null | undefined
+  const applySelection = () => {
+    const mask = labelmap()
+    const sel = cur.selected ?? null
+    if (!ready || !mask || !cur.mask_url || sel === applied) return
+    applied = sel
+    const spec = { segmentationId: segId, type: ToolsEnums.SegmentationRepresentations.Labelmap }
+    for (const l of present) {
+      segmentation.config.visibility.setSegmentIndexVisibility(viewportId, spec, l, sel === null || l === sel)
+    }
+    const ijk = sel === null ? undefined : locate(sel)
+    if (ijk) viewport().jumpToWorld(mask.imageData!.indexToWorld(ijk) as Types.Point3)
+    syncSlider()
+  }
+
+  const esc = (s: string) =>
+    s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
+
+  // Hover popup for the organ under the cursor (only while that organ is visible).
+  const showPopup = (e: MouseEvent, label?: number) => {
+    const organ = label ? cur.organs?.[String(label)] : undefined
+    const sel = cur.selected ?? null
+    if (!organ || (sel !== null && sel !== label)) {
+      pop.style.display = "none"
+      return
+    }
+    const rows = (organ.measured ?? [])
+      .map(([k, v]) => `<tr><td style="color:#aaa;padding-right:10px">${esc(k)}</td><td>${esc(v)}</td></tr>`)
+      .join("")
+    const g = organ.gwas
+    const gwas = g
+      ? `<div style="margin-top:6px;color:#ffcf7a">${esc(g.note ?? "")}</div>${manhattanSvg(g.points)}` +
+        g.hits
+          .slice(0, 2)
+          .map((h) => `<div style="color:#ccc">${esc(h.join(" · "))}</div>`)
+          .join("")
+      : ""
+    pop.innerHTML = `<div style="font-weight:500;font-size:13px">${esc(organ.name)}</div><table style="border-collapse:collapse">${rows}</table>${gwas}`
+    pop.style.display = "block"
+    const box = element.getBoundingClientRect()
+    let x = e.clientX - box.left + 14
+    if (x + pop.offsetWidth > box.width) x = e.clientX - box.left - pop.offsetWidth - 14
+    const y = Math.min(e.clientY - box.top + 14, box.height - pop.offsetHeight)
+    pop.style.left = `${Math.max(x, 0)}px`
+    pop.style.top = `${Math.max(y, 0)}px`
   }
 
   async function setup() {
@@ -174,10 +334,16 @@ export default function (component: Component) {
     })
     group.addViewport(viewportId, engineId)
 
-    const load = async (url: string, volumeId: string) => {
+    // load() returns once slices are requested, not when they have all arrived.
+    // The labelmap is scanned right away, so wait for it to finish (up to 2 min).
+    const load = async (url: string, volumeId: string, complete = false) => {
       const imageIds = await createNiftiImageIdsAndCacheMetadata({ url })
       const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds })
       await volume.load()
+      const status = (volume as unknown as { loadStatus?: { loaded: boolean } }).loadStatus
+      for (let t = 0; complete && status && !status.loaded && !disposed && t < 1200; t++) {
+        await new Promise((r) => setTimeout(r, 100))
+      }
       return volume
     }
     await load(data.base_url, baseVolumeId)
@@ -188,15 +354,21 @@ export default function (component: Component) {
     }
 
     if (data.mask_url) {
-      const mask = await load(data.mask_url, maskVolumeId)
+      const mask = await load(data.mask_url, maskVolumeId, true)
       if (disposed) return
       // Largest label value sizes the colour table. ponytail: full scan of the
       // labelmap on load; precompute it in the manifest if 20k labels get slow.
       const scalars = mask.voxelManager!.getCompleteScalarDataArray!() as ArrayLike<number>
       let max = 0
       for (let i = 0; i < scalars.length; i++) if (scalars[i] > max) max = scalars[i]
+      scanLabels(mask, max)
       const lut: Types.Color[] = [[0, 0, 0, 0]]
-      for (let i = 1; i <= max; i++) lut.push(labelColor(i))
+      const segments: Record<number, { label: string }> = {}
+      for (let i = 1; i <= max; i++) {
+        lut.push(labelColor(i))
+        // Every segment must be registered up front or per-segment visibility throws.
+        segments[i] = { label: labelName(i) }
+      }
       const lutIndex = Math.floor(Math.random() * 1e6) + 100
       segmentation.config.color.addColorLUT(lut, lutIndex)
       segmentation.addSegmentations([
@@ -206,6 +378,7 @@ export default function (component: Component) {
             type: ToolsEnums.SegmentationRepresentations.Labelmap,
             data: { volumeId: maskVolumeId },
           },
+          config: { segments },
         },
       ])
       await segmentation.addSegmentationRepresentations(viewportId, [
@@ -221,6 +394,8 @@ export default function (component: Component) {
     viewport().resetCamera()
     engine.render()
     syncSlider()
+    ready = true
+    applySelection()
     info.textContent = "Hover a voxel. Wheel scrolls slices, left-drag windows, right-drag zooms."
   }
 
@@ -252,9 +427,11 @@ export default function (component: Component) {
         ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
           (d.label === undefined ? "" : ` | ${labelName(d.label)} (${d.label})`)
         : "outside volume"
+      showPopup(e, d?.label)
     },
     { signal: ac.signal },
   )
+  element.addEventListener("mouseleave", () => (pop.style.display = "none"), { signal: ac.signal })
   // A click without drag reports the voxel to Python; window/level drags don't.
   let down: [number, number] | undefined
   element.addEventListener("mousedown", (e) => (down = [e.clientX, e.clientY]), { signal: ac.signal })
@@ -263,7 +440,7 @@ export default function (component: Component) {
     (e) => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 3) return
       const d = describe(e)
-      if (d) setTriggerValue("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
+      if (d) trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
     },
     { signal: ac.signal },
   )
@@ -291,6 +468,17 @@ export default function (component: Component) {
     }
     root.remove()
   }
-  live.set(parentElement, dispose)
+  live.set(parentElement, {
+    dispose,
+    accepts: (next) =>
+      next.base_url === data.base_url &&
+      next.mask_url === data.mask_url &&
+      JSON.stringify(next.window) === JSON.stringify(data.window),
+    update: (next, t) => {
+      cur = next
+      trigger = t
+      applySelection()
+    },
+  })
   return dispose
 }
