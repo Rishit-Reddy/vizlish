@@ -70,6 +70,12 @@ For hot reload while working on the engine itself:
 make debug path/to/app.py
 ```
 
+## Volume viewer demo
+
+A Cornerstone3D viewer for NIfTI volumes with an organ dropdown, a one-organ view
+and hover details. See [examples/cornerstone](examples/cornerstone/README.md)
+for what it shows and how to run it.
+
 ## Building a widget
 
 Widgets are HTML + CSS + JS plus a small Python wrapper, registered through
