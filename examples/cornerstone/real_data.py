@@ -10,7 +10,6 @@ labelled synthetic wherever it appears.
 """
 
 import json
-import sys
 import zlib
 from pathlib import Path
 
@@ -18,11 +17,8 @@ import numpy as np
 import pandas as pd
 import vizlish as vz
 
-sys.path.insert(0, str(Path(__file__).parent))
-from viewer import serve_data, volume_viewer
-
 ROOT = Path(__file__).parent / "data" / "real" / "dataset_for_visualization_project"
-URL = f"http://localhost:{serve_data()}/real/dataset_for_visualization_project/images"
+IMAGES = ROOT / "images"
 MASKS = {
     "None": None,
     "mask_00 (unknown, to check)": "{id}_BL_mask_00.nii.gz",
@@ -197,13 +193,13 @@ with side:
 selected = label_by_name.get(organ)
 
 with view:
-    volume_viewer(
-        f"{URL}/{subject}_BL_img_00.nii.gz",
-        f"{URL}/{template.format(id=subject)}" if template else None,
+    vz.viewer(
+        IMAGES / f"{subject}_BL_img_00.nii.gz",
+        IMAGES / template.format(id=subject) if template else None,
         labels={label: d["name"] for label, d in details.items()} or None,
         window=(-160, 240),  # soft-tissue CT window in HU
         selected=selected,
-        organs=details or None,
+        details=details or None,
         on_click=select_clicked_organ,
         key="ct",
     )

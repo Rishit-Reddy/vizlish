@@ -1,33 +1,20 @@
 # ruff: noqa: INP001
-"""Smoke test: MRI volume + segmentation overlay + slice navigation + voxel hover.
+"""Smallest sample: a volume with a label overlay, using only ``vz.viewer``.
 
-Setup, from the repository root:
-
-    examples/cornerstone/fetch_sample_data.sh
-    uv run --with numpy --with nibabel python examples/cornerstone/make_phantom.py
-    (cd examples/cornerstone/web && npm install && npm run build)
-
-Run:
-
-    uv run python examples/cornerstone/serve.py &
-    uv run vizlish run examples/cornerstone/app.py
+Needs the phantom data (see README.md), then from the repository root:
+    uv run vizlish run examples/cornerstone/app.py --global.developmentMode false
 """
 
-import sys
 from pathlib import Path
 
 import vizlish as vz
 
-sys.path.insert(0, str(Path(__file__).parent))
-from viewer import serve_data, volume_viewer
-
-DATA = f"http://localhost:{serve_data()}"
+DATA = Path(__file__).parent / "data"
 
 vz.title("Volume viewer")
-overlay = vz.toggle("Segmentation overlay", value=True)
-result = volume_viewer(
-    f"{DATA}/phantom_t1.nii.gz",
-    f"{DATA}/multi_region_mask.nii" if overlay else None,
+result = vz.viewer(
+    DATA / "phantom_t1.nii.gz",
+    overlay=DATA / "multi_region_mask.nii",
     labels={1: "Region 1", 2: "Region 2", 3: "Region 3", 4: "Region 4"},
     key="viewer",
 )

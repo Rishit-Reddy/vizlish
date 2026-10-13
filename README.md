@@ -70,11 +70,19 @@ For hot reload while working on the engine itself:
 make debug path/to/app.py
 ```
 
-## Volume viewer demo
+## Volume viewer
 
-A Cornerstone3D viewer for NIfTI volumes with an organ dropdown, a one-organ view
-and hover details. See [examples/cornerstone](examples/cornerstone/README.md)
-for what it shows and how to run it.
+`vz.viewer` shows a NIfTI volume with a label overlay. Slice, switch views, hover
+for the voxel and its label, and select one label to show it alone.
+
+```python
+import vizlish as vz
+
+vz.viewer("ct.nii.gz", overlay="organs.nii.gz", labels={1: "Spleen", 5: "Liver"})
+```
+
+The viewer's JavaScript is built into the package with `make viewer` (Node and
+npm). Samples and how to run them: [examples/cornerstone](examples/cornerstone/README.md).
 
 ## Building a widget
 
