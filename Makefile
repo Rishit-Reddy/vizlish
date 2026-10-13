@@ -86,6 +86,8 @@ clean:
 	rm -rf .ruff_cache
 	rm -f lib/streamlit/proto/*_pb2.py*
 	rm -rf lib/streamlit/static
+	rm -f lib/vizlish/viewer_dist/viewer-*.js
+	rm -rf lib/vizlish/viewer_dist/assets
 	rm -f lib/Pipfile.lock
 	rm -rf frontend/app/build
 	find . -name node_modules -type d -prune -exec rm -rf {} \; || true
@@ -261,6 +263,13 @@ frontend-init:
 		fi; \
 		corepack install && yarn install --immutable; \
 	}
+
+.PHONY: viewer
+# Build the vz.viewer JavaScript bundle into lib/vizlish/viewer_dist.
+viewer:
+	rm -f lib/vizlish/viewer_dist/viewer-*.js
+	rm -rf lib/vizlish/viewer_dist/assets
+	cd viewer && npm ci && npm run build
 
 .PHONY: frontend
 # Build the frontend.

@@ -345,7 +345,8 @@ export default function (component: Component) {
     // load() returns once slices are requested, not when they have all arrived.
     // The labelmap is scanned right away, so wait for it to finish (up to 2 min).
     const load = async (url: string, volumeId: string, complete = false) => {
-      const imageIds = await createNiftiImageIdsAndCacheMetadata({ url })
+      // Files the app serves itself arrive as paths relative to the page.
+      const imageIds = await createNiftiImageIdsAndCacheMetadata({ url: new URL(url, location.href).href })
       const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds })
       await volume.load()
       const status = (volume as unknown as { loadStatus?: { loaded: boolean } }).loadStatus

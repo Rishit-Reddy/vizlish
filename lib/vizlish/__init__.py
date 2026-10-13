@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import streamlit as _st
 from streamlit import *  # noqa: F403
+from vizlish._viewer import viewer as viewer
 
 __version__ = _st.__version__
 
@@ -19,4 +20,4 @@ def __getattr__(name: str) -> object:
 
 
 def __dir__() -> list[str]:
-    return dir(_st)
+    return [*dir(_st), "viewer"]

@@ -1,0 +1,9 @@
+# Component manifest: tells the engine where the viewer's built JavaScript lives.
+# Shipped as package data so it is found in a wheel as well as an editable install.
+[project]
+name = "vizlish"
+version = "0.0.0"
+
+[[tool.streamlit.component.components]]
+name = "viewer"
+asset_dir = "viewer_dist"
