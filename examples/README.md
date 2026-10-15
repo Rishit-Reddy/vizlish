@@ -1,10 +1,16 @@
-# Vizlish CT viewer example
+# Vizlish viewer examples
 
-One file to run: [`app.py`](app.py). It is a small website that shows a CT scan
-with an organ overlay. Pick an organ from the dropdown, or click one in the image,
-and only that organ is shown. Hover any organ for its details.
+Two small websites built with `vz.viewer`, the volume viewer that is built into
+Vizlish:
 
-It is written with `vz.viewer`, the volume viewer that is built into Vizlish:
+| Website | Run | Data |
+|---|---|---|
+| **CT viewer** | `uv run vizlish run examples/app.py --global.developmentMode false` | A real de-identified CT dataset. You have to get it from the team ([Data](#data)). |
+| **Synthetic brain MRI** | `uv run vizlish run examples/brain/app.py --global.developmentMode false` | None. It generates its own. See [brain/README.md](brain/README.md). |
+
+Both let you pick a region from a dropdown, or click one in the image, to show only
+that region, and hover a region for its details. The rest of this page covers the
+CT viewer. The brain example needs the same build steps (2 to 5) and then no data.
 
 ```python
 import vizlish as vz
@@ -61,10 +67,11 @@ by accident.
 
 ```
 examples/
-  app.py        the website: run this
+  app.py        the CT viewer website: run this
+  brain/        the synthetic brain MRI website (its own app.py)
   README.md     this file
   data/         your local data (git-ignored)
-  support/      everything else; not needed to run the website
+  support/      everything else; not needed to run either website
 ```
 
 `support/` holds the made-up GWAS code the page uses, the phantom (synthetic test
