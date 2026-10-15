@@ -5,7 +5,7 @@ The bundled sample volumes contain no MRI (one is a 522-voxel blob, the other
 four boxes), so this gives the viewer a base image that shares the mask's
 coordinate space. Synthetic; for viewer testing only.
 
-    uv run --with numpy --with nibabel python examples/cornerstone/make_phantom.py
+    uv run --with numpy --with nibabel python examples/support/phantom/make_phantom.py
 """
 
 from pathlib import Path
@@ -13,7 +13,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-data = Path(__file__).parent / "data"
+data = Path(__file__).parents[2] / "data"
 mask = nib.load(data / "multi_region_mask.nii")
 nx, ny, nz = mask.shape
 rng = np.random.default_rng(0)

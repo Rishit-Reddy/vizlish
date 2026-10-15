@@ -82,7 +82,7 @@ vz.viewer("ct.nii.gz", overlay="organs.nii.gz", labels={1: "Spleen", 5: "Liver"}
 ```
 
 The viewer's JavaScript is built into the package with `make viewer` (Node and
-npm). Samples and how to run them: [examples/cornerstone](examples/cornerstone/README.md).
+npm). Samples and how to run them: [examples/README.md](examples/README.md).
 
 ## Building a widget
 

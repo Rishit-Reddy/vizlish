@@ -1,112 +1,133 @@
-"""Body composition in diabetes: imaging-derived phenotypes over age.
+# ruff: noqa: INP001
+"""The Vizlish CT viewer website: pick an organ, hover for details, see its analysis.
 
-A viewer for the study described in Chou, Ofverstedt, Lundstrom and Kullberg,
-"Large scale body composition quantification for diabetes association studies
-with AI-based MR image segmentation".
+Run it from the repository root (setup steps are in examples/README.md):
+    uv run vizlish run examples/app.py --global.developmentMode false
 
-The cohort is SYNTHETIC. See synth_study.py: the effect directions follow the
-literature so the charts read plausibly, but no value here is a measurement.
+Needs the CT dataset in examples/data/real/.
 
-    python synth_study.py       # once, to build data/
-    make debug examples/body_composition/app.py
+Per-organ measurements are real (from each subject's total-measurements.json).
+The GWAS shown for each organ is MADE UP, generated from the organ name, and is
+labelled synthetic wherever it appears.
 """
-from __future__ import annotations
 
+import json
 from pathlib import Path
+
 import pandas as pd
 import vizlish as vz
+from support.synthetic_gwas import manhattan_spec, synthetic_gwas
 
-from synth_study import aggregate
-from data_loader import get_available_patients, get_volume_urls, load_patient_metadata
+ROOT = Path(__file__).parent / "data" / "real" / "dataset_for_visualization_project"
+IMAGES = ROOT / "images"
+MASKS = {
+    "None": None,
+    "mask_00 (unknown, to check)": "{id}_BL_mask_00.nii.gz",
+    "total (104 organs)": "BOA_segmentations/{id}/total.nii.gz",
+    "tissues (7)": "BOA_segmentations/{id}/tissues.nii.gz",
+    "body regions": "BOA_segmentations/{id}/body-regions.nii.gz",
+}
+ALL_ORGANS = "All organs"
 
-DATA = Path(__file__).parent / "data"
 
-# Connect to the running Vite development server
-cornerstone_viewer = vz.components.v1.declare_component(
-    "cornerstone_viewer",
-    url="http://localhost:5173",
+@vz.cache_data
+def organ_details(subject_id: str) -> dict[int, dict]:
+    """Label value -> name, this subject's measurements, and the synthetic GWAS.
+
+    Label i is the i-th organ in the subject's total-measurements.json; checked
+    against the label volumes for two subjects (all 104 match).
+    """
+    path = (
+        ROOT / "images" / "BOA_segmentations" / subject_id / "total-measurements.json"
+    )
+    organs = json.loads(path.read_text())["segmentations"]["total"]
+    details = {}
+    for label, (key, m) in enumerate(list(organs.items())[:104], 1):
+        if m.get("present"):
+            measured = [
+                ["Volume", f"{m['volume_ml']:,.0f} mL"],
+                ["Mean HU", f"{m['mean_hu']:.0f}"],
+                ["HU range", f"{m['min_hu']:.0f} to {m['max_hu']:.0f}"],
+            ]
+        else:
+            measured = [["Present", "not in this scan"]]
+        details[label] = {
+            "name": key.replace("_", " ").capitalize(),
+            "measured": measured,
+            "gwas": synthetic_gwas(key),
+        }
+    return details
+
+
+subjects = ROOT.joinpath("Subjects.txt").read_text().split()
+vz.title("CT volume viewer")
+left, right = vz.columns(2)
+ids, names = sorted(subjects), list(MASKS)
+# ?subject=<id>&mask=<n> preselects, so a view can be opened by URL.
+start_subject = ids.index(vz.query_params.get("subject", ids[0]))
+start_mask = int(vz.query_params.get("mask", 0))
+subject = left.selectbox(
+    "Subject", ids, index=start_subject, key=f"subject-{start_subject}"
 )
+mask = right.selectbox(
+    "Segmentation", names, index=start_mask, key=f"mask-{start_mask}"
+)
+template = MASKS[mask]
+has_organs = bool(template and "total" in template)
+details = organ_details(subject) if has_organs else {}
+label_by_name = {d["name"]: label for label, d in details.items()}
 
-vz.set_page_config(layout="wide")
-vz.title("Medical Imaging & Segmentation Explorer")
 
-# --- SIDEBAR CONTROLS ---
-with vz.sidebar:
-    vz.header("Scan Selection")
-    
-    patients = get_available_patients()
-    if not patients:
-        vz.error("No patients found in BOA_segmentations.")
-        vz.stop()
+def select_clicked_organ() -> None:
+    """Make a click in the image the selected organ (runs before the rerun)."""
+    click = vz.session_state["ct"].get("click")
+    label = click.get("label") if click else None
+    if label in details:
+        vz.session_state["organ"] = details[label]["name"]
 
-    selected_patient = vz.selectbox("Patient ID", patients, index=0)
 
-    mask_layers = ["tissues", "body-parts", "body-regions", "pulmonary_fat", "combined"]
-    selected_mask = vz.selectbox("Segmentation Layer", mask_layers, index=0)
+view, side = vz.columns([3, 2])
+with side:
+    organ = vz.selectbox(
+        "Organ",
+        [ALL_ORGANS, *sorted(label_by_name)],
+        key="organ",
+        disabled=not has_organs,
+    )
+selected = label_by_name.get(organ)
 
-    # --- METADATA INSPECTOR ---
-    with vz.expander("🛠️ Debug: Metadata Explorer", expanded=False):
-        metadata = load_patient_metadata(selected_patient)
-        vz.write("Available Top-Level JSON Keys:")
-        vz.write(list(metadata.keys()))
-
-# --- DATA PREPARATION ---
-urls = get_volume_urls(selected_patient, selected_mask)
-metadata = load_patient_metadata(selected_patient)
-
-# --- MAIN DASHBOARD LAYOUT ---
-col_viewer, col_details = vz.columns([3, 2])
-
-with col_viewer:
-    vz.subheader(f"3D Scan: {selected_patient} ({selected_mask})")
-    
-    # Dynamic key ensures React cleanly remounts Cornerstone when switching patients/masks
-    viewer_data = cornerstone_viewer(
-        base_volume_url=urls["base_url"],
-        mask_volume_url=urls["mask_url"],
-        region_metadata=metadata,
-        layer_name=selected_mask, 
-        key=f"cs_viewer_{selected_patient}_{selected_mask}",
+with view:
+    vz.viewer(
+        IMAGES / f"{subject}_BL_img_00.nii.gz",
+        IMAGES / template.format(id=subject) if template else None,
+        labels={label: d["name"] for label, d in details.items()} or None,
+        window=(-160, 240),  # soft-tissue CT window in HU
+        selected=selected,
+        details=details or None,
+        on_click=select_clicked_organ,
+        key="ct",
     )
 
-with col_details:
-    vz.subheader("Region Inspection")
-    
-    if viewer_data and viewer_data.get("action") == "region_click":
-        region_id = viewer_data.get("region_id")
-        is_bg = viewer_data.get("is_background", region_id == 0)
-        layer_clicked = viewer_data.get("layer", selected_mask)
-        coords = viewer_data.get("coordinates", {})
-
-        if is_bg:
-            vz.info("Background (no region selected)")
-            vz.caption(f"Voxel Coordinates: X={coords.get('x')}  Y={coords.get('y')}  Z={coords.get('z')}")
-        else:
-            region_name = f"Region {region_id}"
-
-            # Safely check if metrics exist for this raw ID somewhere in the JSON
-            region_payload = (
-                metadata.get(region_id) 
-                or metadata.get(str(region_id)) 
-                or metadata.get(layer_clicked, {}).get(region_id)
-                or metadata.get(layer_clicked, {}).get(str(region_id))
-                or {}
-            )
-
-            vz.success(f"Selected: **{region_name}** (Layer: *{layer_clicked}*)")
-            vz.caption(f"Voxel Coordinates: X={coords.get('x')}  Y={coords.get('y')}  Z={coords.get('z')}")
-            
-            if region_payload and len(region_payload) > 0:
-                vz.write("#### Region Metrics")
-                if isinstance(region_payload, dict):
-                    metric_df = pd.DataFrame(list(region_payload.items()), columns=["Metric", "Value"])
-                    vz.table(metric_df)
-                else:
-                    vz.json(region_payload)
-            else:
-                vz.warning(f"No entry matched Region ID {region_id} in metadata.")
-                with vz.expander("Inspect Raw Metadata Keys"):
-                    vz.write(f"Available metadata keys: {list(metadata.keys()) if isinstance(metadata, dict) else type(metadata)}")
-                    vz.json(metadata)
+with side:
+    if not has_organs:
+        vz.info("Choose the 104-organ segmentation to pick an organ.")
+    elif selected is None:
+        vz.info(
+            "Pick an organ here, or click one in the image. Hover any organ for its details."
+        )
     else:
-        vz.info("Click any segmented area in the viewer to inspect regional measurements.")
+        info = details[selected]
+        vz.subheader(info["name"])
+        vz.caption("Measured in this subject")
+        vz.dataframe(
+            pd.DataFrame(info["measured"], columns=["Measure", "Value"]),
+            hide_index=True,
+            width="stretch",
+        )
+        vz.caption(info["gwas"]["note"])
+        vz.vega_lite_chart(manhattan_spec(info["gwas"]["points"]), width="stretch")
+        vz.dataframe(
+            pd.DataFrame(info["gwas"]["hits"], columns=["SNP", "Chr", "p", "Beta"]),
+            hide_index=True,
+            width="stretch",
+        )

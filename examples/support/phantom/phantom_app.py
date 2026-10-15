@@ -1,15 +1,19 @@
 # ruff: noqa: INP001
 """Smallest sample: a volume with a label overlay, using only ``vz.viewer``.
 
-Needs the phantom data (see README.md), then from the repository root:
-    uv run vizlish run examples/cornerstone/app.py --global.developmentMode false
+Needs the phantom data, made from the repository root with:
+    git fetch origin add-cornerstone-viewer
+    examples/support/phantom/fetch_sample_data.sh
+    uv run --with numpy --with nibabel python examples/support/phantom/make_phantom.py
+Then run:
+    uv run vizlish run examples/support/phantom/phantom_app.py --global.developmentMode false
 """
 
 from pathlib import Path
 
 import vizlish as vz
 
-DATA = Path(__file__).parent / "data"
+DATA = Path(__file__).parents[2] / "data"
 
 vz.title("Volume viewer")
 result = vz.viewer(
