@@ -7,16 +7,24 @@ Run it from the repository root (setup steps are in examples/README.md):
 Needs the CT dataset in examples/data/real/.
 
 Per-organ measurements are real (from each subject's total-measurements.json).
-The GWAS shown for each organ is MADE UP, generated from the organ name, and is
-labelled synthetic wherever it appears.
+The GWAS and type 2 diabetes results shown for each organ are MADE UP, generated
+from the organ name, and are labelled synthetic wherever they appear.
 """
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import vizlish as vz
 from support.synthetic_gwas import manhattan_spec, synthetic_gwas
+from support.synthetic_t2d import (
+    MEASURES,
+    MODELS,
+    forest_spec,
+    organ_order,
+    results_table,
+)
 
 ROOT = Path(__file__).parent / "data" / "real" / "dataset_for_visualization_project"
 IMAGES = ROOT / "images"
@@ -52,6 +60,7 @@ def organ_details(subject_id: str) -> dict[int, dict]:
         else:
             measured = [["Present", "not in this scan"]]
         details[label] = {
+            "key": key,
             "name": key.replace("_", " ").capitalize(),
             "measured": measured,
             "gwas": synthetic_gwas(key),
@@ -86,6 +95,66 @@ def select_clicked_organ() -> None:
         vz.session_state["organ"] = details[label]["name"]
 
 
+def t2d_panel(organ: dict[str, Any] | None) -> None:
+    """Made-up T2D odds ratios: every model for one organ, or one model for all."""
+    vz.caption(
+        "SYNTHETIC T2D RESULTS (made up): odds ratio of type 2 diabetes per organ, "
+        "with 95% CI. The dataset has no diabetes status, so none of this is real."
+    )
+    names = {d["key"]: d["name"] for d in details.values()}
+    left, right = vz.columns(2)
+    measure = left.selectbox(
+        "Measure",
+        list(MEASURES),
+        format_func=lambda m: f"{m} ({MEASURES[m]})",
+        key="t2d_measure",
+    )
+    if organ is None:
+        model = right.selectbox(
+            "Model",
+            list(MODELS),
+            format_func=lambda m: f"{m}: adjusted for {MODELS[m][0]}",
+            key="t2d_model",
+        )
+        sort_by = vz.selectbox(
+            "Sort by",
+            ["p", "odds_ratio"],
+            format_func=lambda s: "p-value" if s == "p" else "Odds ratio",
+            key="t2d_sort",
+        )
+        table = results_table(names, measure, model)
+        spec = forest_spec(table, "name", organ_order(table, sort_by), "Organ", 14)
+        file_name = f"t2d_synthetic_all_organs_{measure}_{model}.csv"
+        vz.caption("Pick an organ, or click one in the image, to compare models.")
+    else:
+        table = results_table({organ["key"]: organ["name"]}, measure)
+        spec = forest_spec(table, "model", list(MODELS), "Model")
+        file_name = f"t2d_synthetic_{organ['key']}_{measure}.csv"
+        vz.caption(" · ".join(f"{m}: {adj}" for m, (adj, _) in MODELS.items()))
+    vz.vega_lite_chart(spec, width="stretch")
+    vz.dataframe(
+        table[["name", "sex", "model", "odds_ratio", "ci_low", "ci_high", "p", "n"]],
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "name": "Organ",
+            "sex": "Sex",
+            "model": "Model",
+            "odds_ratio": vz.column_config.NumberColumn("OR", format="%.2f"),
+            "ci_low": vz.column_config.NumberColumn("CI low", format="%.2f"),
+            "ci_high": vz.column_config.NumberColumn("CI high", format="%.2f"),
+            "p": vz.column_config.NumberColumn("p", format="scientific"),
+        },
+    )
+    vz.download_button(
+        "Download these results (CSV)",
+        table.assign(synthetic=True).to_csv(index=False),
+        file_name=file_name,
+        mime="text/csv",
+        on_click="ignore",
+    )
+
+
 view, side = vz.columns([3, 2])
 with side:
     organ = vz.selectbox(
@@ -111,23 +180,33 @@ with view:
 with side:
     if not has_organs:
         vz.info("Choose the 104-organ segmentation to pick an organ.")
-    elif selected is None:
-        vz.info(
-            "Pick an organ here, or click one in the image. Hover any organ for its details."
-        )
     else:
-        info = details[selected]
-        vz.subheader(info["name"])
-        vz.caption("Measured in this subject")
-        vz.dataframe(
-            pd.DataFrame(info["measured"], columns=["Measure", "Value"]),
-            hide_index=True,
-            width="stretch",
-        )
-        vz.caption(info["gwas"]["note"])
-        vz.vega_lite_chart(manhattan_spec(info["gwas"]["points"]), width="stretch")
-        vz.dataframe(
-            pd.DataFrame(info["gwas"]["hits"], columns=["SNP", "Chr", "p", "Beta"]),
-            hide_index=True,
-            width="stretch",
-        )
+        info = details.get(selected) if selected is not None else None
+        if info is not None:
+            vz.subheader(info["name"])
+            vz.caption("Measured in this subject")
+            vz.dataframe(
+                pd.DataFrame(info["measured"], columns=["Measure", "Value"]),
+                hide_index=True,
+                width="stretch",
+            )
+        t2d_tab, gwas_tab = vz.tabs(["Type 2 diabetes", "GWAS"])
+        with t2d_tab:
+            t2d_panel(info)
+        with gwas_tab:
+            if info is None:
+                vz.info(
+                    "Pick an organ here, or click one in the image. Hover any organ for its details."
+                )
+            else:
+                vz.caption(info["gwas"]["note"])
+                vz.vega_lite_chart(
+                    manhattan_spec(info["gwas"]["points"]), width="stretch"
+                )
+                vz.dataframe(
+                    pd.DataFrame(
+                        info["gwas"]["hits"], columns=["SNP", "Chr", "p", "Beta"]
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                )

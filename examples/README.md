@@ -82,6 +82,12 @@ image) scripts, and Olivia's earlier prototype. See [support/README.md](support/
 - Per-organ measurements on the page are real (from each subject's own measurement
   file). The GWAS plots are **made up**, generated from the organ name, and labelled
   synthetic wherever they appear.
+- The **Type 2 diabetes** tab shows odds ratios (95% CI) per organ, by sex, model
+  (M1 to M3) and measure (Vol, mFF). They are also **made up**: the dataset has no
+  diabetes status. With no organ picked it is a forest plot of all organs for one
+  model; with an organ picked it compares the three models. To use real results,
+  replace `synthetic_t2d` in `support/synthetic_t2d.py` with a reader that returns
+  the same columns: `organ, sex, model, measure, odds_ratio, ci_low, ci_high, p, n`.
 - Organ names exist only for the 104-organ segmentation. The other segmentations show
   label numbers, because the data has no names for them.
 - The menu keeps only the theme control, Print and Record screen. Deploy, Rerun and
