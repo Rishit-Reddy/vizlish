@@ -409,12 +409,13 @@ export class App extends PureComponent<Props, State> {
       scriptRunId: INITIAL_SCRIPT_RUN_ID,
       appHash: null,
       scriptRunState: ScriptRunState.NOT_RUNNING,
+      // Vizlish: pages are full width unless a script asks for "centered".
       userSettings: {
-        wideMode: false,
+        wideMode: true,
         runOnSave: false,
       },
       connectionErrorDismissed: false,
-      layout: PageConfig.Layout.CENTERED,
+      layout: PageConfig.Layout.WIDE,
       initialSidebarState: PageConfig.SidebarState.AUTO,
       initialSidebarWidth: undefined,
       menuItems: undefined,
