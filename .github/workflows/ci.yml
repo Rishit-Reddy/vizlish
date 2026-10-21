@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: corepack enable
+      - run: make python-init
+      - run: make protobuf
+      - run: make frontend
+      - run: make viewer
+      - name: Viewer unit tests and types
+        run: cd viewer && npm test && npm run typecheck
+      - name: Licences (Apache-2.0 rule)
+        run: python3 check_licenses.py --npm viewer/node_modules
+      - name: Lint our code
+        run: uv run ruff check lib/vizlish examples scripts/vizlish_smoke.py --exclude examples/support/older_demo
+      - name: Python tests for our modules
+        run: >-
+          uv run pytest lib/tests/streamlit/vizlish_viewer_test.py
+          lib/tests/streamlit/brain_example_test.py
+          lib/tests/streamlit/t2d_example_test.py
+      - name: Browser smoke test (brain example)
+        run: |
+          uv run playwright install --with-deps chromium
+          uv run python scripts/vizlish_smoke.py
