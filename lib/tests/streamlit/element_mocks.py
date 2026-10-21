@@ -266,6 +266,7 @@ NON_WIDGET_ELEMENTS: list[tuple[str, ELEMENT_PRODUCER]] = [
 
 CONTAINER_ELEMENTS: list[tuple[str, ELEMENT_PRODUCER]] = [
     ("container", lambda: st.container()),
+    ("panel", lambda: st.panel()),
     ("expander", lambda: st.expander("Expand me")),
     ("tabs", lambda: st.tabs(["Tab 1", "Tab 2"])),
     ("chat_message", lambda: st.chat_message("user")),

@@ -74,6 +74,7 @@ _MOCK_PROTO_OVERRIDES: dict[str, frozenset[str]] = {
     "tabs": frozenset({"tab_container", "tab"}),
     "columns": frozenset({"column"}),
     "container": frozenset({"flex_container"}),
+    "panel": frozenset({"flex_container"}),
     "expander": frozenset({"expandable"}),
     "status": frozenset({"expandable"}),
     "error": frozenset({"alert"}),
