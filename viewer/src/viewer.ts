@@ -25,6 +25,7 @@ import {
   cornerstoneNiftiImageLoader,
   createNiftiImageIdsAndCacheMetadata,
 } from "@cornerstonejs/nifti-volume-loader"
+import { labelColor, manhattanSvg } from "./helpers"
 
 // Per-organ details shown in the hover popup. `gwas` is whatever the study
 // supplies; the demo marks it synthetic.
@@ -62,22 +63,6 @@ interface Live {
   update: (next: ViewerData, trigger: Component["setTriggerValue"]) => void
 }
 
-const SIGNIFICANCE = 7.3 // -log10(5e-8), the genome-wide line
-
-// Mini Manhattan plot for the hover popup.
-function manhattanSvg(points: [number, number, number][]): string {
-  const [w, h] = [230, 74]
-  const dots = points
-    .map(([chr, pos, y]) => {
-      const cx = ((chr + pos) / 22) * w
-      const cy = h - 6 - (Math.min(y, 12) / 12) * (h - 12)
-      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="1.4" fill="${chr % 2 ? "#7fb3ff" : "#ffb86b"}"/>`
-    })
-    .join("")
-  const ty = h - 6 - (SIGNIFICANCE / 12) * (h - 12)
-  return `<svg width="${w}" height="${h}" style="display:block;margin-top:4px"><line x1="0" x2="${w}" y1="${ty}" y2="${ty}" stroke="#ff6b6b" stroke-dasharray="3 3" stroke-width=".7"/>${dots}</svg>`
-}
-
 const ORIENTATIONS = {
   Axial: Enums.OrientationAxis.AXIAL,
   Coronal: Enums.OrientationAxis.CORONAL,
@@ -97,16 +82,6 @@ function initOnce(): Promise<void> {
     addTool(StackScrollTool)
   })()
   return globalInit
-}
-
-// Deterministic colour per label (golden-ratio hue walk), RGBA 0-255.
-function labelColor(index: number): Types.Color {
-  const hue = (index * 0.618033988749895) % 1
-  const f = (n: number) => {
-    const k = (n + hue * 12) % 12
-    return Math.round((0.55 - 0.4 * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255)
-  }
-  return [f(0), f(8), f(4), 255]
 }
 
 let instance = 0

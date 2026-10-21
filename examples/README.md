@@ -33,7 +33,7 @@ Yarn (`corepack enable`) and `protoc` 3.20 or newer.
 
 | # | Step | Command | You should see |
 |---|---|---|---|
-| 1 | Get this branch | `git fetch origin && git checkout rishit/cornerstone-viewer` | The branch checked out |
+| 1 | Get the code | `git clone https://github.com/Rishit-Reddy/vizlish.git && cd vizlish` | The `vizlish` folder |
 | 2 | Install the Python environment | `make python-init` | An environment in `.venv` |
 | 3 | Generate the message code | `make protobuf` | No errors |
 | 4 | Build Vizlish's web page | `make frontend` | Files in `lib/streamlit/static/` |
