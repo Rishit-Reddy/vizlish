@@ -57,6 +57,7 @@ def get_version() -> str | None:
 # Commands that don't result in rendered elements in the frontend
 NON_ELEMENT_COMMANDS: set[str] = {
     "App",
+    "Grid",
     "Page",
     "bottom",
     "cache_data",
@@ -65,6 +66,7 @@ NON_ELEMENT_COMMANDS: set[str] = {
     "context",
     "fragment",
     "get_option",
+    "grid",
     "login",
     "logout",
     "navigation",

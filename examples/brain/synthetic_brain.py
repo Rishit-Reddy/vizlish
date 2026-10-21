@@ -130,7 +130,8 @@ def make_brain(seed: int) -> tuple[np.ndarray, np.ndarray]:
             (5 + base, (0.16, -0.05, 0.18), (0.10, 0.30, 0.09)),  # lateral ventricle
         ):
             where = (sign * centre[0], centre[1], centre[2])
-            size_ = tuple(r * float(1 + rng.normal(0, 0.05)) for r in radii)
+            jitter = [float(1 + rng.normal(0, 0.05)) for _ in range(3)]
+            size_ = (radii[0] * jitter[0], radii[1] * jitter[1], radii[2] * jitter[2])
             labels[(_inside(su, sv, sw, where, size_) < 1) & cerebrum] = label
 
     # Brightness: tissue by label, then skull, scalp and the fluid gap around the brain.
