@@ -199,6 +199,7 @@ chat_input = _main.chat_input
 checkbox = _main.checkbox
 code = _main.code
 columns = _main.columns
+panel = _main.panel
 tabs = _main.tabs
 container = _main.container
 grid = _grid

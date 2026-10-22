@@ -59,3 +59,14 @@ upstream backports are no longer worth a plain cherry-pick:
 
 Keeping internal names aligned with upstream also means Streamlit's own docs and
 examples still read correctly while the team is learning the codebase.
+
+## Changes to upstream files
+
+Kept small and marked so they are easy to find when comparing against upstream:
+
+- `lib/streamlit/config.py`: `client.toolbarMode` defaults to `"viewer"`.
+- `frontend/app/src/App.tsx` (initial state) and the `set_page_config` docstring: pages are
+  full width by default (`layout="wide"`). A script can still ask for `"centered"`.
+- `lib/streamlit/web/server/starlette/starlette_app.py`: one added route list, for
+  `vz.viewer`'s file serving. The route itself is in the new
+  `vizlish_file_routes.py`.

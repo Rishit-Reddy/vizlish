@@ -62,6 +62,9 @@ from streamlit.web.server.starlette.starlette_static_routes import (
     create_streamlit_static_assets_routes,
 )
 from streamlit.web.server.starlette.starlette_websocket import create_websocket_routes
+from streamlit.web.server.starlette.vizlish_file_routes import (
+    create_vizlish_file_routes,
+)
 
 if TYPE_CHECKING:
     import asyncio
@@ -179,6 +182,8 @@ def create_streamlit_routes(runtime: Runtime) -> list[BaseRoute]:
     routes.extend(create_upload_routes(runtime, upload_mgr, base_url))
     routes.extend(create_component_routes(component_registry, base_url))
     routes.extend(create_bidi_component_routes(bidi_component_manager, base_url))
+    # Vizlish: files registered by vz.viewer.
+    routes.extend(create_vizlish_file_routes(base_url))
 
     # Add WebSocket route:
     routes.extend(create_websocket_routes(runtime, base_url))

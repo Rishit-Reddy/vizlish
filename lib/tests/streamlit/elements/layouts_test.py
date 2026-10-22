@@ -731,6 +731,15 @@ class ExpanderTest(DeltaGeneratorTestCase):
 
 
 class ContainerTest(DeltaGeneratorTestCase):
+    def test_panel_creates_bordered_container(self):
+        """Panels use the existing bordered block protocol."""
+        st.panel(key="results")
+
+        panel_block = self.get_delta_from_queue()
+        assert panel_block.add_block.flex_container.border
+        assert panel_block.add_block.allow_empty
+        assert "results" in panel_block.add_block.id
+
     def test_border_parameter(self):
         """Test that it can be called with border parameter"""
         st.container(border=True)

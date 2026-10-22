@@ -182,7 +182,8 @@ def set_page_config(
 
         - ``None`` (default): The page layout is inherited from the previous
           call of ``st.set_page_config``. If no previous call exists, the page
-          layout is ``"centered"``.
+          layout is ``"wide"`` (Vizlish's default; upstream Streamlit uses
+          ``"centered"``).
         - ``"centered"``: Page elements are constrained to a centered column of
           fixed width.
         - ``"wide"``: Page elements use the entire screen width.

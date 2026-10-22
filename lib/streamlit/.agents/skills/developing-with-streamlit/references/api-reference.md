@@ -34,6 +34,7 @@ Run this command with the Streamlit installation relevant to the code being edit
 |-----|---------|
 | **Top-level commands** | |
 | `st.App` | ASGI-compatible Streamlit application. Use it for advanced server configuration, including custom routes, startup and shutdown lifecycle hooks, custom middleware, custom exception handlers, FastAPI integration, and programmatic secrets. |
+| `st.Grid` | The object returned by `st.grid`. Call `Grid.row(*spans)` to add a row of containers that span the given number of columns. |
 | `st.Page` | Configure a page for `st.navigation` in a multipage app. It creates a page object from a Python file or callable with optional title, icon, URL path, default status, and visibility. |
 | `st.altair_chart` | Display a chart using the Vega-Altair library. Use it when native charts are not expressive enough and you need Altair's encodings, layers, tooltips, or interactions. |
 | `st.area_chart` | Display an area chart. Use it for common area-chart cases with Streamlit-managed rendering. |
@@ -53,6 +54,8 @@ Run this command with the Streamlit installation relevant to the code being edit
 | `st.code` | Display a code block with optional syntax highlighting. Use it for source code, commands, logs, and other preformatted text. |
 | `st.color_picker` | Display a color picker widget. It returns the selected color as a hex string. |
 | `st.columns` | Insert containers laid out as side-by-side columns. Use it for horizontal layouts and place elements into returned column containers. |
+| `st.grid` | Create a fixed-track grid of 1 to 12 columns and place rows into it by column span, for example `grid.row(8, 4)`. It is a composition helper built on `st.columns` and returns a `Grid`. |
+| `st.panel` | Insert a bordered panel that can hold multiple elements, for grouping related results in a card. It is `st.container(border=True)` with an optional `key`. |
 | `st.connection` | Create or retrieve a connection to a data store or API. Use connection classes and secrets to centralize external service access. |
 | `st.container` | Insert a multi-element container. Use it to group elements, control layout, or append content to a specific location. |
 | `st.data_editor` | Display a data editor widget. Use it when users need to edit rows or cells and the app needs the edited data back in Python. |

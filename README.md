@@ -76,6 +76,20 @@ For a runnable organ-level results dashboard, see the
 [organ metrics browser](examples/body_composition/README.md). It uses synthetic
 measurements with linked cohort filters, raw/refined trends, and CSV exports.
 
+## Volume viewer
+
+`vz.viewer` shows a NIfTI volume with a label overlay. Slice, switch views, hover
+for the voxel and its label, and select one label to show it alone.
+
+```python
+import vizlish as vz
+
+vz.viewer("ct.nii.gz", overlay="organs.nii.gz", labels={1: "Spleen", 5: "Liver"})
+```
+
+The viewer's JavaScript is built into the package with `make viewer` (Node and
+npm). Samples and how to run them: [examples/README.md](examples/README.md).
+
 ## Building a widget
 
 Widgets are HTML + CSS + JS plus a small Python wrapper, registered through
