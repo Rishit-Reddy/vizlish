@@ -167,8 +167,14 @@ def test_filter_download_and_refined_only(page: Page, browser_url: str) -> None:
     assert csv.dataset_version.unique().tolist() == ["v1"]
     page.get_by_role("combobox", name="Results processing", exact=True).click()
     page.get_by_role("option", name="Raw", exact=True).click()
+    # The control changes before the rerun replaces the downloadable CSV.
+    expect(page.get_by_text("Raw · mL · Shown bins only.", exact=False)).to_be_visible()
+    expect(page.locator('[data-testid="stApp"]')).to_have_attribute(
+        "data-test-script-state", "notRunning"
+    )
     with page.expect_download() as raw_download:
         page.get_by_role("button", name="Download displayed results (CSV)").click()
+    assert raw_download.value.suggested_filename == "liver_volume_raw_summary.csv"
     assert pd.read_csv(raw_download.value.path())["mean"].iloc[0] == pytest.approx(12)
     page.get_by_role("combobox", name="Organ / tissue", exact=True).click()
     page.get_by_role("option", name="Cardiac Fat volume", exact=True).click()

@@ -496,7 +496,7 @@ root = ["./lib"]
 
 [tool.ty.src]
 include = [
-  "examples",
+  "examples/body_composition",
   "lib/streamlit",
   # Public-API typing tests; the type checkers run them, not pytest.
   "lib/tests/streamlit/typing",
