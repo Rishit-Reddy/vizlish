@@ -106,6 +106,9 @@ def viewer(
     -------
     ComponentResult
         ``result.click`` holds the last click, as above, or ``None``.
+        ``result.selected`` holds the selected label number, or ``None`` when
+        every label is shown. Clicking a label selects it and clicking the
+        background clears it; passing a different ``selected`` replaces it.
 
     Examples
     --------
@@ -119,6 +122,7 @@ def viewer(
             error_id="viewer-bundle-missing",
         )
     names = labels or {}
+    chosen = None if selected is None else _label(selected, names)
     mount = st.components.v2.component(
         "vizlish.viewer", js="viewer-*.js", isolate_styles=False
     )
@@ -129,9 +133,11 @@ def viewer(
             "mask_url": _url(overlay) if overlay is not None else None,
             "labels": {str(number): name for number, name in names.items()},
             "window": list(window) if window else None,
-            "selected": None if selected is None else _label(selected, names),
+            "selected": chosen,
             "organs": {str(number): info for number, info in (details or {}).items()},
         },
         height=height,
+        default={"selected": chosen},
         on_click_change=on_click or (lambda: None),
+        on_selected_change=lambda: None,
     )
