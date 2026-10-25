@@ -64,7 +64,7 @@ export const StyledGroup = styled(Group)(({ theme }) => ({
   borderColor: getBorderColor(theme.colors, false),
   boxSizing: "border-box",
   borderRadius: theme.radii.default,
-  backgroundColor: theme.colors.secondaryBg,
+  backgroundColor: theme.colors.button_fill,
   "&[data-focus-within]": {
     borderColor: getBorderColor(theme.colors, true),
   },
@@ -119,7 +119,7 @@ export const StyledOpenButton = styled(Button)(({ theme }) => ({
   border: "none",
   background: "transparent",
   cursor: "pointer",
-  color: theme.colors.bodyText,
+  color: "#5CE6E6",
   "&[data-disabled]": {
     cursor: "not-allowed",
     color: theme.colors.fadedText40,

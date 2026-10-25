@@ -20,6 +20,7 @@ import {
   addTool,
   init as toolsInit,
   segmentation,
+  annotation,
 } from "@cornerstonejs/tools"
 import {
   cornerstoneNiftiImageLoader,
@@ -76,6 +77,11 @@ function initOnce(): Promise<void> {
   globalInit ??= (async () => {
     await coreInit()
     await toolsInit()
+    const styles = annotation.config.style.getDefaultToolStyles()
+    styles.global.color = '#5CE6E6'
+    styles.global.colorHighlighted = '#5CE6E6'
+    styles.global.colorSelected = '#5CE6E6'
+    annotation.config.style.setDefaultToolStyles(styles)
     imageLoader.registerImageLoader("nifti", cornerstoneNiftiImageLoader as never)
     addTool(WindowLevelTool)
     addTool(ZoomTool)
