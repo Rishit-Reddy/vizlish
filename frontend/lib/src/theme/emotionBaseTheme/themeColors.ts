@@ -25,8 +25,9 @@ const requiredThemeColors = {
   secondaryBg: colors.gray20,
   bodyText: colors.gray85,
 
-  primary: colors.red70,
+  primary: "#2b7d7d",
   secondary: colors.blue70, // Used in progress bar
+  button_fill: "#baeeff", // Selectbox background
 
   // Default main theme colors (light theme)
   redColor: colors.red70,

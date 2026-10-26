@@ -45,11 +45,11 @@ describe("createShadows", () => {
 
     it("computes focus ring shadows from colors", () => {
       // Primary focus ring uses primary color with 0.5 alpha
-      expect(shadows.focusRing).toBe("0 0 0 0.2rem rgba(255, 75, 75, 0.5)")
+      expect(shadows.focusRing).toBe("0 0 0 0.2rem rgba(43, 125, 125, 0.5)")
       // Subtle focus ring uses darkenedBgMix25 with 0.5 alpha
       expect(shadows.focusRingSubtle).toMatch(/^0 0 0 0\.2rem rgba\(/)
       // Outline focus ring - solid 1px outline
-      expect(shadows.focusRingOutline).toBe("0 0 0 1px #ff4b4b")
+      expect(shadows.focusRingOutline).toBe("0 0 0 1px #2b7d7d")
       // Muted focus ring uses gray90 with 0.8 alpha (0.2 opacity)
       expect(shadows.focusRingMuted).toBe("0 0 0 0.2rem rgba(38, 39, 48, 0.2)")
     })
@@ -76,11 +76,11 @@ describe("createShadows", () => {
 
     it("computes focus ring shadows from colors", () => {
       // Primary focus ring uses same primary color
-      expect(shadows.focusRing).toBe("0 0 0 0.2rem rgba(255, 75, 75, 0.5)")
+      expect(shadows.focusRing).toBe("0 0 0 0.2rem rgba(92, 230, 230, 0.5)")
       // Subtle focus ring uses darkenedBgMix25 with 0.5 alpha
       expect(shadows.focusRingSubtle).toMatch(/^0 0 0 0\.2rem rgba\(/)
       // Outline focus ring - same across themes
-      expect(shadows.focusRingOutline).toBe("0 0 0 1px #ff4b4b")
+      expect(shadows.focusRingOutline).toBe("0 0 0 1px #5CE6E6")
       // Muted focus ring uses gray10 with 0.8 alpha (0.2 opacity)
       expect(shadows.focusRingMuted).toBe(
         "0 0 0 0.2rem rgba(250, 250, 250, 0.2)"
