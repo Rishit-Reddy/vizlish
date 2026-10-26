@@ -21,6 +21,7 @@ import {
   init as toolsInit,
   segmentation,
   annotation,
+  PanTool,
 } from "@cornerstonejs/tools"
 import {
   cornerstoneNiftiImageLoader,
@@ -64,11 +65,14 @@ interface Live {
   update: (next: ViewerData, trigger: Component["setTriggerValue"]) => void
 }
 
-const ORIENTATIONS = {
-  Axial: Enums.OrientationAxis.AXIAL,
-  Coronal: Enums.OrientationAxis.CORONAL,
-  Sagittal: Enums.OrientationAxis.SAGITTAL,
-} as const
+// Ordered Coronal -> Axial -> Sagittal for the 3-column side-by-side view.
+const VIEWS = [
+  { key: "cor", name: "Coronal", axis: Enums.OrientationAxis.CORONAL },
+  { key: "ax", name: "Axial", axis: Enums.OrientationAxis.AXIAL },
+  { key: "sag", name: "Sagittal", axis: Enums.OrientationAxis.SAGITTAL },
+] as const
+
+type Mode = "ax" | "cor" | "sag" | "mpr"
 
 // Loaders, tools and workers are registered once per page, however many
 // viewers mount. ponytail: no teardown; the page owns them until unload.
@@ -78,14 +82,16 @@ function initOnce(): Promise<void> {
     await coreInit()
     await toolsInit()
     const styles = annotation.config.style.getDefaultToolStyles()
-    styles.global.color = '#5CE6E6'
-    styles.global.colorHighlighted = '#5CE6E6'
-    styles.global.colorSelected = '#5CE6E6'
+    styles.global = styles.global || {}
+    styles.global.color = "#5CE6E6"
+    styles.global.colorHighlighted = "#5CE6E6"
+    styles.global.colorSelected = "#5CE6E6"
     annotation.config.style.setDefaultToolStyles(styles)
     imageLoader.registerImageLoader("nifti", cornerstoneNiftiImageLoader as never)
     addTool(WindowLevelTool)
     addTool(ZoomTool)
     addTool(StackScrollTool)
+    addTool(PanTool)
   })()
   return globalInit
 }
@@ -116,7 +122,7 @@ export default function (component: Component) {
   let trigger = setTriggerValue
   const id = `vz${MODULE}${++instance}`
   const engineId = `${id}-engine`
-  const viewportId = `${id}-vp`
+  const viewportIds = VIEWS.map((v) => `${id}-vp-${v.key}`)
   const toolGroupId = `${id}-tools`
   const segId = `${id}-seg`
   const baseVolumeId = `cornerstoneStreamingImageVolume:${id}-base`
@@ -126,41 +132,60 @@ export default function (component: Component) {
   root.style.cssText = "font:13px system-ui,sans-serif"
   root.innerHTML = `
     <div data-r="bar" style="display:flex;gap:6px;margin-bottom:6px"></div>
-    <div style="position:relative">
-      <div data-r="vp" style="width:100%;height:480px;background:#000"></div>
+    <div data-r="stage" style="position:relative">
+      <div data-r="grid" style="display:grid;grid-template-columns:1fr;gap:6px">
+        ${VIEWS.map(
+          (v) => `
+          <div data-panel="${v.key}" style="display:flex;flex-direction:column;min-width:0">
+            <div data-label="${v.key}" style="display:none;color:#5CE6E6;font-size:11px;font-weight:600;margin-bottom:4px">${v.name}</div>
+            <div data-vp="${v.key}" style="width:100%;height:480px;background:#000"></div>
+            <input data-slice="${v.key}" type="range" min="0" max="0" value="0" style="width:100%;margin-top:6px">
+          </div>`,
+        ).join("")}
+      </div>
       <div data-r="pop" style="display:none;position:absolute;z-index:5;pointer-events:none;max-width:260px;padding:8px 10px;border-radius:8px;background:rgba(18,18,22,.94);color:#f2f2f2;font-size:12px;line-height:1.45;border:1px solid rgba(255,255,255,.18)"></div>
     </div>
-    <input data-r="slice" type="range" min="0" max="0" value="0" style="width:100%;margin-top:6px">
-    <div data-r="info" style="font-family:ui-monospace,monospace;min-height:1.4em">Loading…</div>`
+    <div data-r="info" style="font-family:ui-monospace,monospace;min-height:1.4em;margin-top:6px">Loading…</div>`
   parentElement.appendChild(root)
+
   const q = (n: string) => root.querySelector<HTMLElement>(`[data-r=${n}]`)!
-  const element = q("vp") as HTMLDivElement
-  const slider = q("slice") as HTMLInputElement
+  const stage = q("stage")
+  const grid = q("grid")
   const info = q("info")
   const pop = q("pop")
-  element.oncontextmenu = (e) => e.preventDefault()
+
+  const panels = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-panel=${v.key}]`)!)
+  const headers = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-label=${v.key}]`)!)
+  const elements = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-vp=${v.key}]`)!)
+  const sliders = VIEWS.map((v) => root.querySelector<HTMLInputElement>(`[data-slice=${v.key}]`)!)
+  elements.forEach((el) => (el.oncontextmenu = (e) => e.preventDefault()))
 
   let engine: RenderingEngine | undefined
   let disposed = false
   let ready = false // volumes loaded and overlay attached
   let present: number[] = [] // label values that occur in the mask
+  let mode: Mode = "ax"
   const centroid = new Map<number, [number, number, number]>() // label -> mean ijk
   const anchor = new Map<number, [number, number, number]>() // label -> voxel of it nearest the mean
   const ac = new AbortController()
 
-  const viewport = () => engine?.getViewport(viewportId) as Types.IVolumeViewport
+  const viewport = (idx: number) => engine?.getViewport(viewportIds[idx]) as Types.IVolumeViewport
 
-  const syncSlider = () => {
-    const vp = viewport()
+  const syncSlider = (idx: number) => {
+    const vp = viewport(idx)
     if (!vp) return
-    const { numberOfSlices, imageIndex } = utilities.getImageSliceDataForVolumeViewport(vp)
-    slider.max = String(Math.max(numberOfSlices - 1, 0))
-    slider.value = String(imageIndex)
+    try {
+      const { numberOfSlices, imageIndex } = utilities.getImageSliceDataForVolumeViewport(vp)
+      sliders[idx].max = String(Math.max(numberOfSlices - 1, 0))
+      sliders[idx].value = String(imageIndex)
+    } catch {
+      /* hidden or uninitialized viewport */
+    }
   }
 
   // Voxel under a canvas point, or undefined when outside the volume.
-  const probe = (volumeId: string, canvas: Types.Point2) => {
-    const vp = viewport()
+  const probe = (idx: number, volumeId: string, canvas: Types.Point2) => {
+    const vp = viewport(idx)
     const vol = cache.getVolume(volumeId) as Types.IImageVolume | undefined
     if (!vp || !vol?.voxelManager) return undefined
     const ijk = utilities
@@ -173,17 +198,17 @@ export default function (component: Component) {
     return { ijk, value: vol.voxelManager.getAtIJK(ijk[0], ijk[1], ijk[2]) as number }
   }
 
-  const canvasPoint = (e: MouseEvent): Types.Point2 => {
-    const r = element.getBoundingClientRect()
+  const canvasPoint = (idx: number, e: MouseEvent): Types.Point2 => {
+    const r = elements[idx].getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
   const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
 
-  const describe = (e: MouseEvent) => {
-    const p = canvasPoint(e)
-    const base = probe(baseVolumeId, p)
+  const describe = (idx: number, e: MouseEvent) => {
+    const p = canvasPoint(idx, e)
+    const base = probe(idx, baseVolumeId, p)
     if (!base) return undefined
-    const mask = cur.mask_url ? probe(maskVolumeId, p) : undefined
+    const mask = cur.mask_url ? probe(idx, maskVolumeId, p) : undefined
     const label = mask ? Math.round(mask.value) : undefined
     return { ijk: base.ijk, value: base.value, label }
   }
@@ -256,12 +281,22 @@ export default function (component: Component) {
     if (!ready || !mask || !cur.mask_url || sel === applied) return
     applied = sel
     const spec = { segmentationId: segId, type: ToolsEnums.SegmentationRepresentations.Labelmap }
-    for (const l of present) {
-      segmentation.config.visibility.setSegmentIndexVisibility(viewportId, spec, l, sel === null || l === sel)
-    }
     const ijk = sel === null ? undefined : locate(sel)
-    if (ijk) viewport().jumpToWorld(mask.imageData!.indexToWorld(ijk) as Types.Point3)
-    syncSlider()
+    const world = ijk ? (mask.imageData!.indexToWorld(ijk) as Types.Point3) : undefined
+    for (let i = 0; i < viewportIds.length; i++) {
+      const vpId = viewportIds[i]
+      for (const l of present) {
+        segmentation.config.visibility.setSegmentIndexVisibility(
+          vpId,
+          spec,
+          l,
+          sel === null || l === sel,
+        )
+      }
+      if (world) viewport(i)?.jumpToWorld(world)
+      syncSlider(i)
+    }
+    engine?.render()
   }
 
   const esc = (s: string) =>
@@ -288,7 +323,7 @@ export default function (component: Component) {
       : ""
     pop.innerHTML = `<div style="font-weight:500;font-size:13px">${esc(organ.name)}</div><table style="border-collapse:collapse">${rows}</table>${gwas}`
     pop.style.display = "block"
-    const box = element.getBoundingClientRect()
+    const box = stage.getBoundingClientRect()
     let x = e.clientX - box.left + 14
     if (x + pop.offsetWidth > box.width) x = e.clientX - box.left - pop.offsetWidth - 14
     const y = Math.min(e.clientY - box.top + 14, box.height - pop.offsetHeight)
@@ -296,22 +331,49 @@ export default function (component: Component) {
     pop.style.top = `${Math.max(y, 0)}px`
   }
 
+  // Switch between single-view ('ax' | 'cor' | 'sag') and 3-view ('mpr')
+  const setMode = (nextMode: Mode) => {
+    mode = nextMode
+    const isMpr = mode === "mpr"
+    grid.style.gridTemplateColumns = isMpr ? "repeat(3, 1fr)" : "1fr"
+
+    VIEWS.forEach((v, i) => {
+      const visible = isMpr || v.key === mode
+      panels[i].style.display = visible ? "flex" : "none"
+      headers[i].style.display = isMpr ? "block" : "none"
+    })
+
+    if (engine) {
+      engine.resize(true, false)
+      VIEWS.forEach((v, i) => {
+        if (isMpr || v.key === mode) {
+          viewport(i)?.resetCamera()
+          syncSlider(i)
+        }
+      })
+      engine.render()
+    }
+  }
+
   async function setup() {
     await initOnce()
     if (disposed) return
 
     engine = new RenderingEngine(engineId)
-    engine.enableElement({
-      viewportId,
-      element,
-      type: Enums.ViewportType.ORTHOGRAPHIC,
-      defaultOptions: { orientation: Enums.OrientationAxis.AXIAL },
-    })
+    engine.setViewports(
+      VIEWS.map((v, i) => ({
+        viewportId: viewportIds[i],
+        element: elements[i],
+        type: Enums.ViewportType.ORTHOGRAPHIC,
+        defaultOptions: { orientation: v.axis },
+      })),
+    )
 
     const group = ToolGroupManager.createToolGroup(toolGroupId)!
     group.addTool(WindowLevelTool.toolName)
     group.addTool(ZoomTool.toolName)
     group.addTool(StackScrollTool.toolName)
+    group.addTool(PanTool.toolName)
     group.setToolActive(WindowLevelTool.toolName, {
       bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
     })
@@ -321,7 +383,12 @@ export default function (component: Component) {
     group.setToolActive(StackScrollTool.toolName, {
       bindings: [{ mouseButton: ToolsEnums.MouseBindings.Wheel }],
     })
-    group.addViewport(viewportId, engineId)
+    group.setToolActive(PanTool.toolName, {
+      bindings: [{ mouseButton: ToolsEnums.MouseBindings.Auxiliary }],
+    })
+    for (const vpId of viewportIds) {
+      group.addViewport(vpId, engineId)
+    }
 
     // load() returns once slices are requested, not when they have all arrived.
     // The labelmap is scanned right away, so wait for it to finish (up to 2 min).
@@ -338,9 +405,11 @@ export default function (component: Component) {
     }
     await load(data.base_url, baseVolumeId)
     if (disposed) return
-    await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], [viewportId])
+    await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], viewportIds)
     if (data.window) {
-      viewport().setProperties({ voiRange: { lower: data.window[0], upper: data.window[1] } })
+      for (let i = 0; i < viewportIds.length; i++) {
+        viewport(i)?.setProperties({ voiRange: { lower: data.window[0], upper: data.window[1] } })
+      }
     }
 
     if (data.mask_url) {
@@ -371,69 +440,84 @@ export default function (component: Component) {
           config: { segments },
         },
       ])
-      await segmentation.addSegmentationRepresentations(viewportId, [
-        {
-          segmentationId: segId,
-          type: ToolsEnums.SegmentationRepresentations.Labelmap,
-          config: { colorLUTOrIndex: lutIndex },
-        },
-      ])
+      for (const vpId of viewportIds) {
+        await segmentation.addSegmentationRepresentations(vpId, [
+          {
+            segmentationId: segId,
+            type: ToolsEnums.SegmentationRepresentations.Labelmap,
+            config: { colorLUTOrIndex: lutIndex },
+          },
+        ])
+      }
     }
 
-    engine.resize(true, false)
-    viewport().resetCamera()
-    engine.render()
-    syncSlider()
+    setMode(mode)
     ready = true
     applySelection()
     info.textContent = "Hover a voxel. Wheel scrolls slices, left-drag windows, right-drag zooms."
   }
 
-  // Controls
-  for (const [name, axis] of Object.entries(ORIENTATIONS)) {
+  // Controls: Axial | Coronal | Sagittal | Cor-Ax-Sag
+  const buttons: { label: string; mode: Mode }[] = [
+    { label: "Axial", mode: "ax" },
+    { label: "Coronal", mode: "cor" },
+    { label: "Sagittal", mode: "sag" },
+    { label: "Cor-Ax-Sag", mode: "mpr" },
+  ]
+  for (const { label, mode: m } of buttons) {
     const b = document.createElement("button")
-    b.textContent = name
-    b.onclick = () => {
-      const vp = viewport()
-      if (!vp) return
-      vp.setOrientation(axis)
-      vp.resetCamera()
-      vp.render()
-      syncSlider()
-    }
+    b.textContent = label
+    b.onclick = () => setMode(m)
     q("bar").appendChild(b)
   }
-  slider.oninput = () => {
-    const vp = viewport()
-    if (!vp) return
-    utilities.jumpToSlice(element, { imageIndex: Number(slider.value) })
-  }
-  element.addEventListener(Enums.Events.CAMERA_MODIFIED, syncSlider, { signal: ac.signal })
-  element.addEventListener(
-    "mousemove",
-    (e) => {
-      const d = describe(e)
-      info.textContent = d
-        ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
-          (d.label === undefined ? "" : ` | ${labelName(d.label)} (${d.label})`)
-        : "outside volume"
-      showPopup(e, d?.label)
-    },
-    { signal: ac.signal },
-  )
-  element.addEventListener("mouseleave", () => (pop.style.display = "none"), { signal: ac.signal })
-  // A click without drag reports the voxel to Python; window/level drags don't.
-  let down: [number, number] | undefined
-  element.addEventListener("mousedown", (e) => (down = [e.clientX, e.clientY]), { signal: ac.signal })
-  element.addEventListener(
-    "mouseup",
-    (e) => {
-      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 3) return
-      const d = describe(e)
-      if (d) trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
-    },
-    { signal: ac.signal },
-  )
+  setMode(mode)
+
+  VIEWS.forEach((_, idx) => {
+    const el = elements[idx]
+    const slider = sliders[idx]
+
+    slider.oninput = () => {
+      const vp = viewport(idx)
+      if (!vp) return
+      utilities.jumpToSlice(el, { imageIndex: Number(slider.value) })
+    }
+    el.addEventListener(Enums.Events.CAMERA_MODIFIED, () => syncSlider(idx), { signal: ac.signal })
+    el.addEventListener(
+      "mousemove",
+      (e) => {
+        const d = describe(idx, e)
+        info.textContent = d
+          ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
+            (d.label === undefined ? "" : ` | ${labelName(d.label)} (${d.label})`)
+          : "outside volume"
+        showPopup(e, d?.label)
+      },
+      { signal: ac.signal },
+    )
+    el.addEventListener("mouseleave", () => (pop.style.display = "none"), { signal: ac.signal })
+    // A click without drag reports the voxel to Python; window/level drags don't.
+    let down: [number, number] | undefined
+    el.addEventListener(
+      "mousedown",
+      (e) => {
+        // Prevent browser default scroll/auto-scroll behavior on middle click (button 1)
+        if (e.button === 1) {
+          e.preventDefault()
+        }
+        down = [e.clientX, e.clientY]
+      },
+      { signal: ac.signal },
+    )
+    el.addEventListener(
+      "mouseup",
+      (e) => {
+        if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 3) return
+        const d = describe(idx, e)
+        if (d) trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
+      },
+      { signal: ac.signal },
+    )
+  })
 
   setup().catch((err) => {
     console.error(err)
