@@ -14,6 +14,7 @@ import json
 import subprocess
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 OWNER, PROJECT = "Rishit-Reddy", "8"
 OUT = Path(__file__).resolve().parent.parent / "progress" / "index.html"
@@ -35,7 +36,7 @@ DONE = [
 STUDIES = ["1 GWAS", "2 T2D", "3 Voxel-wise", "4 Supervoxel", "General"]
 
 
-def _board() -> list[dict]:
+def _board() -> list[dict[str, Any]]:
     out = subprocess.run(
         ["gh", "project", "item-list", PROJECT, "--owner", OWNER, "--limit", "200", "--format", "json"],
         check=True, capture_output=True, text=True,
