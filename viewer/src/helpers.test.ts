@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { labelColor, manhattanSvg } from "./helpers"
+import { clickedSelection, labelColor, manhattanSvg, passedSelection } from "./helpers"
 
 describe("labelColor", () => {
   it("is deterministic and opaque, with channels in 0-255", () => {
@@ -38,5 +38,34 @@ describe("manhattanSvg", () => {
     const fill = (chr: number) => /fill="(#\w+)"/.exec(manhattanSvg([[chr, 0, 1]]))![1]
     expect(fill(0)).not.toBe(fill(1))
     expect(fill(0)).toBe(fill(2))
+  })
+})
+
+describe("clickedSelection", () => {
+  it("selects a clicked label", () => {
+    expect(clickedSelection(5)).toBe(5)
+  })
+
+  it("clears the selection on background or without an overlay", () => {
+    expect(clickedSelection(0)).toBeNull()
+    expect(clickedSelection(undefined)).toBeNull()
+  })
+})
+
+describe("passedSelection", () => {
+  it("keeps a clicked selection when Python passes the same value again", () => {
+    // Python passed 1, then the user clicked label 7.
+    expect(passedSelection(7, 1, 1)).toEqual({ selection: 7, passed: 1, changed: false })
+    expect(passedSelection(null, 1, 1)).toEqual({ selection: null, passed: 1, changed: false })
+  })
+
+  it("lets a different value from Python replace the selection", () => {
+    expect(passedSelection(7, 1, 3)).toEqual({ selection: 3, passed: 3, changed: true })
+    expect(passedSelection(7, 1, null)).toEqual({ selection: null, passed: null, changed: true })
+    expect(passedSelection(null, null, 2)).toEqual({ selection: 2, passed: 2, changed: true })
+  })
+
+  it("reports a change even when Python passes what the user already clicked", () => {
+    expect(passedSelection(4, 1, 4)).toEqual({ selection: 4, passed: 4, changed: true })
   })
 })

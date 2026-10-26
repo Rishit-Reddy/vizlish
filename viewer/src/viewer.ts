@@ -27,7 +27,7 @@ import {
   cornerstoneNiftiImageLoader,
   createNiftiImageIdsAndCacheMetadata,
 } from "@cornerstonejs/nifti-volume-loader"
-import { labelColor, manhattanSvg } from "./helpers"
+import { clickedSelection, labelColor, manhattanSvg, passedSelection } from "./helpers"
 
 // Per-organ details shown in the hover popup. `gwas` is whatever the study
 // supplies; the demo marks it synthetic.
@@ -54,6 +54,7 @@ interface Component {
   data: ViewerData
   parentElement: HTMLElement | ShadowRoot
   setTriggerValue: (name: string, value: unknown) => void
+  setStateValue: (name: string, value: unknown) => void
 }
 
 interface Live {
@@ -62,7 +63,11 @@ interface Live {
   dispose: () => void
   /** True when `next` only differs in props that can change without reloading volumes. */
   accepts: (next: ViewerData) => boolean
-  update: (next: ViewerData, trigger: Component["setTriggerValue"]) => void
+  update: (
+    next: ViewerData,
+    trigger: Component["setTriggerValue"],
+    setState: Component["setStateValue"],
+  ) => void
 }
 
 // Ordered Coronal -> Axial -> Sagittal for the 3-column side-by-side view.
@@ -110,16 +115,17 @@ const MODULE = Math.random().toString(36).slice(2)
 type Holder = { [LIVE]?: Live }
 
 export default function (component: Component) {
-  const { data, parentElement, setTriggerValue } = component
+  const { data, parentElement, setTriggerValue, setStateValue } = component
   const holder = parentElement as unknown as Holder
   const prev = holder[LIVE]
   if (prev?.module === MODULE && prev.accepts(data)) {
-    prev.update(data, setTriggerValue)
+    prev.update(data, setTriggerValue, setStateValue)
     return prev.dispose
   }
   prev?.dispose()
   let cur = data
   let trigger = setTriggerValue
+  let setState = setStateValue
   const id = `vz${MODULE}${++instance}`
   const engineId = `${id}-engine`
   const viewportIds = VIEWS.map((v) => `${id}-vp-${v.key}`)
@@ -273,11 +279,16 @@ export default function (component: Component) {
     return hit
   }
 
+  // The viewer owns the selection: a click sets or clears it (clickedSelection),
+  // and Python's `selected` replaces it only when it changes (passedSelection).
+  let selection: number | null = data.selected ?? null
+  let passed: number | null = data.selected ?? null
+
   // Show only the selected label and scroll to it; null shows every label.
   let applied: number | null | undefined
   const applySelection = () => {
     const mask = labelmap()
-    const sel = cur.selected ?? null
+    const sel = selection
     if (!ready || !mask || !cur.mask_url || sel === applied) return
     applied = sel
     const spec = { segmentationId: segId, type: ToolsEnums.SegmentationRepresentations.Labelmap }
@@ -305,7 +316,7 @@ export default function (component: Component) {
   // Hover popup for the organ under the cursor (only while that organ is visible).
   const showPopup = (e: MouseEvent, label?: number) => {
     const organ = label ? cur.organs?.[String(label)] : undefined
-    const sel = cur.selected ?? null
+    const sel = selection
     if (!organ || (sel !== null && sel !== label)) {
       pop.style.display = "none"
       return
@@ -513,7 +524,11 @@ export default function (component: Component) {
       (e) => {
         if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 3) return
         const d = describe(idx, e)
-        if (d) trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
+        if (!d) return
+        selection = clickedSelection(d.label)
+        applySelection()
+        setState("selected", selection)
+        trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
       },
       { signal: ac.signal },
     )
@@ -549,9 +564,14 @@ export default function (component: Component) {
       next.base_url === data.base_url &&
       next.mask_url === data.mask_url &&
       JSON.stringify(next.window) === JSON.stringify(data.window),
-    update: (next, t) => {
+    update: (next, t, s) => {
       cur = next
       trigger = t
+      setState = s
+      const result = passedSelection(selection, passed, next.selected ?? null)
+      selection = result.selection
+      passed = result.passed
+      if (result.changed) setState("selected", selection)
       applySelection()
     },
   }

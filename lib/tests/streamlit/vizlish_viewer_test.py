@@ -1,8 +1,8 @@
-"""Tests for ``vz.viewer``: the file route, path handling and label lookup."""
+"""Tests for ``vz.viewer``: the file route, path handling, label lookup and selection."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import vizlish as vz
@@ -10,6 +10,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 from vizlish import _viewer
 
+import streamlit as st
 from streamlit.errors import StreamlitAPIException
 from streamlit.web.server.starlette import vizlish_file_routes as routes
 
@@ -112,3 +113,41 @@ def test_viewer_says_how_to_build_a_missing_bundle(
     monkeypatch.setattr(_viewer, "_DIST", tmp_path)
     with pytest.raises(StreamlitAPIException, match="make viewer"):
         vz.viewer("ct.nii.gz")
+
+
+@pytest.fixture
+def mounted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
+    """Capture what ``vz.viewer`` passes to the component, without a browser."""
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "viewer-test.js").write_text("")
+    monkeypatch.setattr(_viewer, "_DIST", dist)
+    calls: dict[str, Any] = {}
+
+    def component(*_args: Any, **_kwargs: Any) -> Any:
+        def mount(**kwargs: Any) -> str:
+            calls.update(kwargs)
+            return "result"
+
+        return mount
+
+    monkeypatch.setattr(st.components.v2, "component", component)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"), [(None, None), (5, 5), ("Liver", 5), ("Spleen", 1)]
+)
+def test_viewer_registers_the_selection_as_state(
+    mounted: dict[str, Any],
+    volume: Path,
+    selected: int | str | None,
+    expected: int | None,
+) -> None:
+    labels = {1: "Spleen", 5: "Liver"}
+    assert vz.viewer(volume, labels=labels, selected=selected, key="v") == "result"
+    assert mounted["data"]["selected"] == expected
+    # The state starts at what Python passed, so result.selected is set on the first run.
+    assert mounted["default"] == {"selected": expected}
+    assert callable(mounted["on_selected_change"])
+    assert callable(mounted["on_click_change"])
