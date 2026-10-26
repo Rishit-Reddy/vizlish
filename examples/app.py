@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """The Vizlish CT viewer website: pick an organ, hover for details, see its analysis.
 
 Run it from the repository root (setup steps are in examples/README.md):

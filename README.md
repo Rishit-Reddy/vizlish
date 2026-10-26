@@ -70,6 +70,12 @@ For hot reload while working on the engine itself:
 make debug path/to/app.py
 ```
 
+## Example dashboard
+
+For a runnable organ-level results dashboard, see the
+[organ metrics browser](examples/body_composition/README.md). It uses synthetic
+measurements with linked cohort filters, raw/refined trends, and CSV exports.
+
 ## Volume viewer
 
 `vz.viewer` shows a NIfTI volume with a label overlay. Slice, switch views, hover
