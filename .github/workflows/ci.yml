@@ -6,7 +6,8 @@ on:
     branches: [main]
 
 jobs:
-  checks:
+  # Fast checks that need no Python environment or frontend build.
+  fast:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,25 +15,53 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      - name: Lint our code
+        # Keep the ruff version in step with uv.lock.
+        run: uvx ruff@0.16.7 check lib/vizlish examples scripts/vizlish_smoke.py scripts/update_progress.py --exclude examples/support/older_demo
+      - name: Viewer install, unit tests and types
+        run: cd viewer && npm ci && npm test && npm run typecheck
+      - name: Licences (Apache-2.0 rule)
+        run: python3 check_licenses.py --npm viewer/node_modules
+
+  # Needs the built engine; the frontend build is cached until frontend/ or proto/ change.
+  full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
       - uses: arduino/setup-protoc@v3
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: corepack enable
+      - name: Cache the built frontend
+        id: static
+        uses: actions/cache@v4
+        with:
+          path: lib/streamlit/static
+          key: static-${{ hashFiles('frontend/**/src/**', 'frontend/**/package.json', 'frontend/yarn.lock', 'proto/**', '.nvmrc') }}
       - run: make python-init
       - run: make protobuf
-      - run: make frontend
+      - name: Build and type-check the frontend
+        if: steps.static.outputs.cache-hit != 'true'
+        run: make frontend frontend-types
       - run: make viewer
-      - name: Viewer unit tests and types
-        run: cd viewer && npm test && npm run typecheck
-      - name: Licences (Apache-2.0 rule)
-        run: python3 check_licenses.py --npm viewer/node_modules
-      - name: Lint our code
-        run: uv run ruff check lib/vizlish examples scripts/vizlish_smoke.py --exclude examples/support/older_demo
+      - name: Python type check
+        run: make python-types
       - name: Python tests for our modules
         run: >-
           uv run pytest lib/tests/streamlit/vizlish_viewer_test.py
           lib/tests/streamlit/brain_example_test.py
           lib/tests/streamlit/t2d_example_test.py
+          lib/tests/streamlit/body_composition_example_test.py
       - name: Browser smoke test (brain example)
         run: |
           uv run playwright install --with-deps chromium
