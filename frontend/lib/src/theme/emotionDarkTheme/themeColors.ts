@@ -20,14 +20,14 @@ import { colors } from "~lib/theme/primitives/colors"
 
 export default {
   ...colors,
-  // pure black background and off-white text
-  bgColor: "#000000",         
-  bodyText: "#E0E0E0",        
+  // Pure black background and off-white text.
+  bgColor: "#000000",
+  bodyText: "#E0E0E0",
 
-  // cyan/teal accent for active states and highlights
-   primary: "#5CE6E6",         
-   button_fill: "#00194e",  
-  // very dark grey for sidebars and dropdown menus
+  // Cyan accent for active states and highlights.
+  primary: "#5CE6E6",
+  button_fill: "#00194e", // Selectbox background
+  // Very dark grey for sidebars and dropdown menus.
   secondaryBg: "#111111",
   // Default main theme colors (dark theme)
   redColor: colors.red80,
