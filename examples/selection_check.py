@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """A small page for checking that ``vz.viewer`` returns its selection.
 
 Uses the real CT dataset in examples/data/real/, like the CT viewer (app.py).
