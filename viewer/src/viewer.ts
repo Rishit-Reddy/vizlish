@@ -1,3 +1,19 @@
+/**
+ * Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 // Vizlish volume viewer: a Components v2 module. Pixel data is fetched by the
 // browser straight from the URLs in `data`; Python only sees small events.
 import {
@@ -27,7 +43,7 @@ import {
   cornerstoneNiftiImageLoader,
   createNiftiImageIdsAndCacheMetadata,
 } from "@cornerstonejs/nifti-volume-loader"
-import { clickedSelection, labelColor, manhattanSvg, passedSelection } from "./helpers"
+import { clickedSelection, labelColor, manhattanSvg, passedSelection, visibleHoverLabel } from "./helpers"
 
 // Per-organ details shown in the hover popup. `gwas` is whatever the study
 // supplies; the demo marks it synthetic.
@@ -291,6 +307,8 @@ export default function (component: Component) {
     const sel = selection
     if (!ready || !mask || !cur.mask_url || sel === applied) return
     applied = sel
+    pop.style.display = "none"
+    info.textContent = "Move the pointer over the volume to inspect a voxel."
     const spec = { segmentationId: segId, type: ToolsEnums.SegmentationRepresentations.Labelmap }
     const ijk = sel === null ? undefined : locate(sel)
     const world = ijk ? (mask.imageData!.indexToWorld(ijk) as Types.Point3) : undefined
@@ -315,9 +333,9 @@ export default function (component: Component) {
 
   // Hover popup for the organ under the cursor (only while that organ is visible).
   const showPopup = (e: MouseEvent, label?: number) => {
-    const organ = label ? cur.organs?.[String(label)] : undefined
-    const sel = selection
-    if (!organ || (sel !== null && sel !== label)) {
+    const visible = visibleHoverLabel(label, selection)
+    const organ = visible ? cur.organs?.[String(visible)] : undefined
+    if (!organ) {
       pop.style.display = "none"
       return
     }
@@ -497,9 +515,10 @@ export default function (component: Component) {
       "mousemove",
       (e) => {
         const d = describe(idx, e)
+        const label = visibleHoverLabel(d?.label, selection)
         info.textContent = d
           ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
-            (d.label === undefined ? "" : ` | ${labelName(d.label)} (${d.label})`)
+            (label === undefined ? "" : ` | ${labelName(label)} (${label})`)
           : "outside volume"
         showPopup(e, d?.label)
       },
