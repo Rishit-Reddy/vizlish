@@ -98,13 +98,6 @@ function initOnce(): Promise<void> {
 
 let instance = 0
 
-// Vizlish re-invokes this function in the same container whenever `data` or the
-// theme changes, and runs the returned cleanup only on unmount. A call that only
-// changes the selection or hover details updates the live instance in place (the
-// volumes stay loaded); any other change disposes it and mounts a new one.
-// The registry lives on the container under a global symbol, not in a module
-// variable: a rebuilt bundle is a new copy of this module, and it must still find
-// (and dispose) the viewer an older copy mounted there.
 const LIVE = Symbol.for("vizlish.volumeViewer")
 const MODULE = Math.random().toString(36).slice(2)
 type Holder = { [LIVE]?: Live }
@@ -137,7 +130,7 @@ export default function (component: Component) {
         ${VIEWS.map(
           (v) => `
           <div data-panel="${v.key}" style="display:flex;flex-direction:column;min-width:0">
-            <div data-label="${v.key}" style="display:none;color:#5CE6E6;font-size:11px;font-weight:600;margin-bottom:4px">${v.name}</div>
+            <div data-label="${v.key}" style="display:none;color:var(--primary-color, #2b7d7d);font-size:11px;font-weight:600;margin-bottom:4px">${v.name}</div>
             <div data-vp="${v.key}" style="width:100%;height:480px;background:#000"></div>
             <input data-slice="${v.key}" type="range" min="0" max="0" value="0" style="width:100%;margin-top:6px">
           </div>`,
@@ -145,7 +138,7 @@ export default function (component: Component) {
       </div>
       <div data-r="pop" style="display:none;position:absolute;z-index:5;pointer-events:none;max-width:260px;padding:8px 10px;border-radius:8px;background:rgba(18,18,22,.94);color:#f2f2f2;font-size:12px;line-height:1.45;border:1px solid rgba(255,255,255,.18)"></div>
     </div>
-    <div data-r="info" style="font-family:ui-monospace,monospace;min-height:1.4em;margin-top:6px">Loading…</div>`
+    <div data-r="info" style="font-family:ui-monospace,monospace;min-height:1.4em;margin-top:6px;color:var(--text-color, inherit)">Loading…</div>`
   parentElement.appendChild(root)
 
   const q = (n: string) => root.querySelector<HTMLElement>(`[data-r=${n}]`)!
@@ -468,6 +461,28 @@ export default function (component: Component) {
     const b = document.createElement("button")
     b.textContent = label
     b.onclick = () => setMode(m)
+    
+    // Use Streamlit's CSS variables to connect with your themeColors.ts
+    b.style.backgroundColor = "var(--secondary-background-color,  #92c6fd)"
+    b.style.color = "var(--text-color, #31333f)"
+    b.style.border = "1px solid var(--secondary-background-color, #ccc)"
+    b.style.borderRadius = "4px"
+    b.style.padding = "4px 8px"
+    b.style.cursor = "pointer"
+    b.style.transition = "all 0.2s ease"
+
+    // Hover in (Streamlit's primary color and text background color)
+    b.addEventListener("mouseenter", () => {
+      b.style.backgroundColor = "var(--primary-color,  #4f9ce9)"
+      b.style.color = "var(--background-color,   #31333f" 
+    })
+
+    // Hover out
+    b.addEventListener("mouseleave", () => {
+      b.style.backgroundColor = "var(--secondary-background-color, #92c6fd)"
+      b.style.color = "var(--text-color, #31333f)"
+    })
+    
     q("bar").appendChild(b)
   }
   setMode(mode)

@@ -29,6 +29,8 @@ export default {
    button_fill: "#00194e",  
   // very dark grey for sidebars and dropdown menus
   secondaryBg: "#111111",
+  secondary: colors.blue60,
+  button_outline: "#333333",
   // Default main theme colors (dark theme)
   redColor: colors.red80,
   orangeColor: colors.orange80,
