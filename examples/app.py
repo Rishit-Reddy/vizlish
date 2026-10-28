@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """The Vizlish CT viewer website: pick an organ, hover for details, see its analysis.
 
 Run it from the repository root (setup steps are in examples/README.md):
@@ -88,11 +87,15 @@ label_by_name = {d["name"]: label for label, d in details.items()}
 
 
 def select_clicked_organ() -> None:
-    """Make a click in the image the selected organ (runs before the rerun)."""
-    click = vz.session_state["ct"].get("click")
-    label = click.get("label") if click else None
-    if label in details:
-        vz.session_state["organ"] = details[label]["name"]
+    """Follow the viewer's selection in the Organ menu (runs before the rerun).
+
+    ``vz.session_state["ct"]`` is the viewer's result, so this reads
+    ``result.selected``: a clicked organ, or None after a click on background.
+    """
+    label = vz.session_state["ct"].get("selected")
+    vz.session_state["organ"] = (
+        details[label]["name"] if label in details else ALL_ORGANS
+    )
 
 
 def t2d_panel(organ: dict[str, Any] | None) -> None:

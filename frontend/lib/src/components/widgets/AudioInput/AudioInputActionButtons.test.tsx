@@ -72,7 +72,7 @@ describe("AudioInputActionButton", () => {
     )
 
     const stopRecordingButton = screen.getByLabelText("Stop recording")
-    expect(stopRecordingButton).toHaveStyle("color: rgb(255, 75, 75)")
+    expect(stopRecordingButton).toHaveStyle("color: rgb(43, 125, 125)")
 
     await user.click(stopRecordingButton)
     expect(stopRecording).toHaveBeenCalled()

@@ -119,7 +119,7 @@ export const StyledOpenButton = styled(Button)(({ theme }) => ({
   border: "none",
   background: "transparent",
   cursor: "pointer",
-  color: "#5CE6E6",
+  color: theme.colors.primary,
   "&[data-disabled]": {
     cursor: "not-allowed",
     color: theme.colors.fadedText40,

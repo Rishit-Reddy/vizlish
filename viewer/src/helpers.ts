@@ -27,3 +27,21 @@ export function labelColor(index: number): Types.Color {
   return [f(0), f(8), f(4), 255]
 }
 
+
+// The selection after a click: a label selects it; background (0) or no
+// overlay (undefined) clears it.
+export function clickedSelection(label: number | undefined): number | null {
+  return label ? label : null
+}
+
+// Python's `selected` replaces the viewer's selection only when it differs from
+// the value Python passed last time, so a rerun that passes the same value again
+// does not undo a click. `changed` says whether to report the new selection.
+export function passedSelection(
+  selection: number | null,
+  passed: number | null,
+  next: number | null,
+): { selection: number | null; passed: number | null; changed: boolean } {
+  if (next === passed) return { selection, passed, changed: false }
+  return { selection: next, passed: next, changed: true }
+}
