@@ -45,3 +45,11 @@ export function passedSelection(
   if (next === passed) return { selection, passed, changed: false }
   return { selection: next, passed: next, changed: true }
 }
+
+// Keep background and voxel readouts available, but do not name hidden organs.
+export function visibleHoverLabel(
+  label: number | undefined,
+  selection: number | null,
+): number | undefined {
+  return selection === null || label === 0 || label === selection ? label : undefined
+}
