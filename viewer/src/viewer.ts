@@ -27,19 +27,14 @@ import {
   cornerstoneNiftiImageLoader,
   createNiftiImageIdsAndCacheMetadata,
 } from "@cornerstonejs/nifti-volume-loader"
-import { clickedSelection, labelColor, manhattanSvg, passedSelection, visibleHoverLabel } from "./helpers"
-
-// Per-organ details shown in the hover popup. `gwas` is whatever the study
-// supplies; the demo marks it synthetic.
-interface Organ {
-  name: string
-  measured?: [string, string][] // label, formatted value
-  gwas?: {
-    note?: string
-    points: [number, number, number][] // chromosome (0-21), position (0-1), -log10 p
-    hits: string[][]
-  }
-}
+import {
+  clickedSelection,
+  labelColor,
+  passedSelection,
+  popupHtml,
+  visibleHoverLabel,
+  type Hover,
+} from "./helpers"
 
 interface ViewerData {
   base_url: string
@@ -47,7 +42,7 @@ interface ViewerData {
   labels?: Record<string, string> // label value -> display name
   window?: [number, number] // initial display range [lower, upper], e.g. CT HU
   selected?: number | null // show only this label and scroll to it; null shows all
-  organs?: Record<string, Organ> // label value -> hover details
+  hover?: Record<string, Hover> // label value -> what the hover popup shows
 }
 
 interface Component {
@@ -312,29 +307,15 @@ export default function (component: Component) {
     engine?.render()
   }
 
-  const esc = (s: string) =>
-    s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
-
-  // Hover popup for the organ under the cursor (only while that organ is visible).
+  // Hover popup for the label under the cursor (only while that label is visible).
   const showPopup = (e: MouseEvent, label?: number) => {
     const visible = visibleHoverLabel(label, selection)
-    const organ = visible ? cur.organs?.[String(visible)] : undefined
-    if (!organ) {
+    const hover = visible ? cur.hover?.[String(visible)] : undefined
+    if (!hover) {
       pop.style.display = "none"
       return
     }
-    const rows = (organ.measured ?? [])
-      .map(([k, v]) => `<tr><td style="color:#aaa;padding-right:10px">${esc(k)}</td><td>${esc(v)}</td></tr>`)
-      .join("")
-    const g = organ.gwas
-    const gwas = g
-      ? `<div style="margin-top:6px;color:#ffcf7a">${esc(g.note ?? "")}</div>${manhattanSvg(g.points)}` +
-        g.hits
-          .slice(0, 2)
-          .map((h) => `<div style="color:#ccc">${esc(h.join(" · "))}</div>`)
-          .join("")
-      : ""
-    pop.innerHTML = `<div style="font-weight:500;font-size:13px">${esc(organ.name)}</div><table style="border-collapse:collapse">${rows}</table>${gwas}`
+    pop.innerHTML = popupHtml(hover)
     pop.style.display = "block"
     const box = stage.getBoundingClientRect()
     let x = e.clientX - box.left + 14

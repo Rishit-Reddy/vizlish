@@ -16,7 +16,7 @@ from typing import Any
 
 import pandas as pd
 import vizlish as vz
-from support.synthetic_gwas import manhattan_spec, synthetic_gwas
+from support.synthetic_gwas import hover_blocks, manhattan_spec, synthetic_gwas
 from support.synthetic_t2d import (
     MEASURES,
     MODELS,
@@ -84,6 +84,18 @@ template = MASKS[mask]
 has_organs = bool(template and "total" in template)
 details = organ_details(subject) if has_organs else {}
 label_by_name = {d["name"]: label for label, d in details.items()}
+
+
+def hover_details(details: dict[int, dict]) -> dict[int, dict]:
+    """What vz.viewer's hover popup shows: the measurements, then the GWAS."""
+    return {
+        label: {
+            "name": d["name"],
+            "rows": d["measured"],
+            "blocks": hover_blocks(d["gwas"]),
+        }
+        for label, d in details.items()
+    }
 
 
 def select_clicked_organ() -> None:
@@ -175,7 +187,7 @@ with view:
         labels={label: d["name"] for label, d in details.items()} or None,
         window=(-160, 240),  # soft-tissue CT window in HU
         selected=selected,
-        details=details or None,
+        details=hover_details(details) or None,
         on_click=select_clicked_organ,
         key="ct",
     )

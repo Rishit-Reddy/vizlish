@@ -151,3 +151,122 @@ def test_viewer_registers_the_selection_as_state(
     assert mounted["default"] == {"selected": expected}
     assert callable(mounted["on_selected_change"])
     assert callable(mounted["on_click_change"])
+
+
+def test_viewer_sends_hover_details_keyed_by_label(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Valid popup details reach the browser unchanged, keyed by label number."""
+    details = {
+        5: {
+            "name": "Liver",
+            "rows": [["Volume", "1.4 L"]],
+            "blocks": [
+                {"type": "text", "text": "Made up", "tone": "note"},
+                {
+                    "type": "scatter",
+                    "points": [[0.5, 3, 1], [1.5, 9]],
+                    "y_range": [0, 12],
+                    "threshold": 7.3,
+                },
+                {"type": "line", "points": [[20, 1.2], [30, 1.4]]},
+            ],
+        },
+        7: {"name": "Spleen"},
+    }
+    vz.viewer(volume, details=details, key="v")
+    assert mounted["data"]["hover"] == {"5": details[5], "7": details[7]}
+
+
+def test_viewer_without_details_sends_no_hover(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """With no details, the browser gets an empty hover table, not an error."""
+    vz.viewer(volume, key="v")
+    assert mounted["data"]["hover"] == {}
+
+
+_POINTS = [[1, 2]]
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        pytest.param({}, id="no-name"),
+        pytest.param({"name": 3}, id="name-not-a-string"),
+        pytest.param({"name": "Liver", "measured": []}, id="old-measured-key"),
+        pytest.param({"name": "Liver", "gwas": {}}, id="old-gwas-key"),
+        pytest.param({"name": "Liver", "rows": [["only one"]]}, id="row-not-a-pair"),
+        pytest.param({"name": "Liver", "rows": [["a", 1]]}, id="row-value-not-text"),
+        pytest.param({"name": "Liver", "blocks": "nope"}, id="blocks-not-a-list"),
+        pytest.param({"name": "Liver", "blocks": ["text"]}, id="block-not-a-dict"),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "pie", "points": _POINTS}]},
+            id="unknown-block-type",
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "text", "text": "x", "size": 3}]},
+            id="unknown-block-key",
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "text"}]}, id="text-without-text"
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "text", "text": "x", "tone": "red"}]},
+            id="unknown-tone",
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "scatter"}]}, id="scatter-no-points"
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "scatter", "points": [[1]]}]},
+            id="point-too-short",
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "line", "points": [[1, 2, 3]]}]},
+            id="line-point-with-group",
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "scatter", "points": [[1, "2"]]}]},
+            id="point-not-numeric",
+        ),
+        pytest.param(
+            {"name": "Liver", "blocks": [{"type": "line", "points": [[1, 2]] * 5001}]},
+            id="too-many-points",
+        ),
+        pytest.param(
+            {
+                "name": "Liver",
+                "blocks": [{"type": "scatter", "points": _POINTS, "y_range": [5, 1]}],
+            },
+            id="range-backwards",
+        ),
+        pytest.param(
+            {
+                "name": "Liver",
+                "blocks": [{"type": "scatter", "points": _POINTS, "x_range": [1]}],
+            },
+            id="range-wrong-length",
+        ),
+        pytest.param(
+            {
+                "name": "Liver",
+                "blocks": [{"type": "scatter", "points": _POINTS, "threshold": "7"}],
+            },
+            id="threshold-not-a-number",
+        ),
+        pytest.param(
+            {
+                "name": "Liver",
+                "blocks": [{"type": "line", "points": _POINTS, "threshold": 1}],
+            },
+            id="threshold-on-a-line",
+        ),
+    ],
+)
+def test_viewer_rejects_malformed_hover_details(
+    mounted: dict[str, Any], volume: Path, info: dict[str, Any]
+) -> None:
+    """A typo, an old key or a wrong shape raises an error that names the label."""
+    with pytest.raises(StreamlitAPIException, match="details for label 5"):
+        vz.viewer(volume, details={5: info}, key="v")

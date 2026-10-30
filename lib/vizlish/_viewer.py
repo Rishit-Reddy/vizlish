@@ -50,6 +50,107 @@ def _label(value: int | str, labels: dict[int, str]) -> int:
     )
 
 
+# What a hover popup may hold, and which keys each part accepts.
+_DETAIL_KEYS = {"name", "rows", "blocks"}
+_BLOCK_KEYS = {
+    "text": {"type", "text", "tone"},
+    "scatter": {"type", "points", "x_range", "y_range", "threshold"},
+    "line": {"type", "points", "x_range", "y_range"},
+}
+_MAX_POINTS = 5000  # per block: the popup data is sent to the browser on every run
+
+
+def _bad_details(label: object, problem: str) -> StreamlitAPIException:
+    return StreamlitAPIException(
+        f"vz.viewer details for label {label!r}: {problem}",
+        error_id="viewer-details-invalid",
+    )
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _check_block(label: object, block: Any) -> None:
+    if not isinstance(block, dict) or block.get("type") not in _BLOCK_KEYS:
+        raise _bad_details(
+            label,
+            f"each block needs a type, one of {sorted(_BLOCK_KEYS)}; got {block!r}",
+        )
+    kind = block["type"]
+    extra = set(block) - _BLOCK_KEYS[kind]
+    if extra:
+        raise _bad_details(
+            label,
+            f"a {kind!r} block has no {sorted(extra)}; allowed: {sorted(_BLOCK_KEYS[kind])}",
+        )
+    if kind == "text":
+        if not isinstance(block.get("text"), str):
+            raise _bad_details(label, "a 'text' block needs a string 'text'")
+        if block.get("tone") not in {None, "note"}:
+            raise _bad_details(label, "'tone' can only be 'note' (highlighted)")
+        return
+    points = block.get("points")
+    lengths = (2, 3) if kind == "scatter" else (2,)
+    if (
+        not isinstance(points, (list, tuple))
+        or len(points) > _MAX_POINTS
+        or not all(
+            isinstance(p, (list, tuple))
+            and len(p) in lengths
+            and all(_is_number(v) for v in p)
+            for p in points
+        )
+    ):
+        shape = "[x, y] or [x, y, group]" if kind == "scatter" else "[x, y]"
+        raise _bad_details(
+            label,
+            f"a {kind!r} block needs 'points' as up to {_MAX_POINTS} numeric "
+            f"{shape} entries",
+        )
+    for name in ("x_range", "y_range"):
+        rng = block.get(name)
+        if rng is not None and not (
+            isinstance(rng, (list, tuple))
+            and len(rng) == 2
+            and all(_is_number(v) for v in rng)
+            and rng[0] < rng[1]
+        ):
+            raise _bad_details(label, f"{name!r} must be [low, high] with low < high")
+    if block.get("threshold") is not None and not _is_number(block["threshold"]):
+        raise _bad_details(label, "'threshold' must be a number")
+
+
+def _hover(details: dict[int, dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
+    """Check the hover details and key them by label for the browser."""
+    checked = {}
+    for number, info in (details or {}).items():
+        if not isinstance(info, dict) or not isinstance(info.get("name"), str):
+            raise _bad_details(number, "needs a dict with a string 'name'")
+        extra = set(info) - _DETAIL_KEYS
+        if extra:
+            raise _bad_details(
+                number, f"unknown keys {sorted(extra)}; allowed: {sorted(_DETAIL_KEYS)}"
+            )
+        rows = info.get("rows", [])
+        if not isinstance(rows, (list, tuple)) or not all(
+            isinstance(r, (list, tuple))
+            and len(r) == 2
+            and all(isinstance(c, str) for c in r)
+            for r in rows
+        ):
+            raise _bad_details(
+                number, "'rows' must be a list of [label, value] strings"
+            )
+        blocks = info.get("blocks", [])
+        if not isinstance(blocks, (list, tuple)):
+            raise _bad_details(number, "'blocks' must be a list")
+        for block in blocks:
+            _check_block(number, block)
+        checked[str(number)] = info
+    return checked
+
+
 def viewer(
     image: str | os.PathLike[str],
     overlay: str | os.PathLike[str] | None = None,
@@ -83,9 +184,22 @@ def viewer(
         Maps label numbers to names, shown on hover. Unnamed labels show as
         "Label N".
     details : dict or None
-        Maps a label number to what the hover popup shows for it: ``{"name":
-        str, "measured": [[name, value], ...], "gwas": {...}}``. Only a ``name``
-        is required.
+        Maps a label number to what the hover popup shows for it:
+        ``{"name": str, "rows": [[label, value], ...], "blocks": [...]}``. Only a
+        ``name`` is required. ``rows`` are text pairs shown as a small table.
+        ``blocks`` are shown below it, in order, and each is one of:
+
+        - ``{"type": "text", "text": str, "tone": "note"}``: a line of text; the
+          optional ``"tone": "note"`` highlights it, for example to flag synthetic data.
+        - ``{"type": "scatter", "points": [[x, y] or [x, y, group], ...],
+          "x_range": [low, high], "y_range": [low, high], "threshold": y}``: dots
+          coloured by ``group`` (alternating), with an optional dashed line at
+          ``threshold``. Ranges default to the data.
+        - ``{"type": "line", "points": [[x, y], ...], "x_range": ..., "y_range":
+          ...}``
+
+        Each block takes up to 5000 points. Unknown keys or block types raise an
+        error, so a typo does not silently show nothing.
     selected : int, str or None
         A label number or name. If set, only that label stays visible and the view
         scrolls to it. Changing it does not reload the volumes. If this is
@@ -134,7 +248,7 @@ def viewer(
             "labels": {str(number): name for number, name in names.items()},
             "window": list(window) if window else None,
             "selected": chosen,
-            "organs": {str(number): info for number, info in (details or {}).items()},
+            "hover": _hover(details),
         },
         height=height,
         default={"selected": chosen},
