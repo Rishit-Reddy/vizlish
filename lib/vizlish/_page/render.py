@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 if TYPE_CHECKING:
-    from vizlish._spec import Author, Credits, Page, Paper, Spec
+    from vizlish._page.models import Author, Credits, Page, Paper, Spec
 
 # The default drawer name says what a reader came to do; the YAML key, `credits`, is
 # named for what the author fills in. `credits.label` renames the drawer.

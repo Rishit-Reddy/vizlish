@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import streamlit as _st
 from streamlit import *  # noqa: F403
-from vizlish._render import render as render
-from vizlish._spec import load as load
+from vizlish._page.loader import load as load
+from vizlish._page.render import render as render
 from vizlish._viewer import viewer as viewer
 
 __version__ = _st.__version__
