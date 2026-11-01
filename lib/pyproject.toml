@@ -76,6 +76,8 @@ dependencies = [
   # PyArrow 25.0.0 can segfault when first imported from a short-lived worker thread.
   # See https://github.com/apache/arrow/issues/50471.
   "pyarrow>=7.0,!=25.0.0,<26",
+  # Required by vz.load to read a study.yaml page description.
+  "pyyaml>=6.0,<7",
   "requests>=2.27,<3",
   # Starting from Python 3.11, Python has built in support for reading TOML files.
   # Let's make sure to remove this "toml" library when we stop supporting Python 3.10.
