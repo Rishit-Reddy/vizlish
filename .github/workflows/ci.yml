@@ -59,6 +59,7 @@ jobs:
       - name: Python tests for our modules
         run: >-
           uv run pytest lib/tests/streamlit/vizlish_viewer_test.py
+          lib/tests/streamlit/vizlish_page_test.py
           lib/tests/streamlit/brain_example_test.py
           lib/tests/streamlit/t2d_example_test.py
           lib/tests/streamlit/body_composition_example_test.py
