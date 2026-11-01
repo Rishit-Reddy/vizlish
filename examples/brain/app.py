@@ -144,7 +144,10 @@ with view:
         image_path,
         labels_path if show_regions else None,
         labels=NAMES,
-        details=details,
+        details={
+            label: {"name": d["name"], "rows": d["measured"]}
+            for label, d in details.items()
+        },
         selected=selected if show_regions else None,
         window=(0, 800),
         on_click=select_clicked_region,

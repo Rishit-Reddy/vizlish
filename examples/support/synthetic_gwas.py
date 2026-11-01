@@ -107,3 +107,22 @@ def manhattan_spec(points: list[list[float]]) -> dict:
             },
         ],
     }
+
+
+def hover_blocks(gwas: dict) -> list[dict]:
+    """The hover popup for one organ's made-up GWAS: a note, the plot, the top two hits."""
+    return [
+        {"type": "text", "text": gwas["note"], "tone": "note"},
+        {
+            "type": "scatter",
+            # x is the position along the genome, the group alternates per chromosome.
+            "points": [
+                [chrom + position, height, chrom]
+                for chrom, position, height in gwas["points"]
+            ],
+            "x_range": [0, 22],
+            "y_range": [0, 12],
+            "threshold": SIGNIFICANCE,
+        },
+        *({"type": "text", "text": " · ".join(hit)} for hit in gwas["hits"][:2]),
+    ]

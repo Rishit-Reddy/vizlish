@@ -63,6 +63,7 @@ jobs:
           lib/tests/streamlit/vizlish_page_load_test.py
           lib/tests/streamlit/vizlish_page_models_test.py
           lib/tests/streamlit/vizlish_page_render_test.py
+          lib/tests/streamlit/gwas_hover_example_test.py
           lib/tests/streamlit/brain_example_test.py
           lib/tests/streamlit/t2d_example_test.py
           lib/tests/streamlit/body_composition_example_test.py
