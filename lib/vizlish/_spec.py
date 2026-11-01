@@ -77,6 +77,7 @@ class Paper:
 class Credits:
     """Who made the study, how to cite it and the terms of reuse; shown in one drawer."""
 
+    label: str | None = None  # the drawer's name; "Cite & reuse" when not given
     authors: tuple[Author, ...] = ()
     cite_as: str | None = None
     doi: str | None = None  # of this page or result; the paper's DOI goes in `paper`
@@ -90,6 +91,8 @@ class Credits:
     aliases: ClassVar[dict[str, str]] = {"licence": "license"}
 
     def __post_init__(self) -> None:
+        if self.label is not None and not self.label.strip():
+            raise ValueError("the label cannot be empty; leave it out for the default")
         _check_doi(self.doi)
 
 

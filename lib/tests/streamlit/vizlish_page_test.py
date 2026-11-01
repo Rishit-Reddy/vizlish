@@ -156,6 +156,16 @@ def test_the_spec_is_immutable() -> None:
             id="old-about-key",
         ),
         pytest.param(
+            _page(credits={"label": "  ", "cite_as": "x"}),
+            "the label cannot be empty; leave it out for the default",
+            id="empty-drawer-label",
+        ),
+        pytest.param(
+            _page(credits={"label": 3}),
+            "page.credits.label: expected text, got 3",
+            id="drawer-label-not-text",
+        ),
+        pytest.param(
             _page(credits={"license": "MIT", "licence": "MIT"}),
             "use either 'license' or 'licence', not both",
             id="both-spellings-of-license",
@@ -372,6 +382,23 @@ def test_a_paper_link_uses_the_url_when_there_is_no_doi(tmp_path: Path) -> None:
     assert "P ([link](https://x.org/p))" in with_url.expander[0].markdown[1].value
     title_only = _run(tmp_path, _HEAD + "  status: real\n  credits:\n    paper: P\n")
     assert "**Paper**  \nP" in title_only.expander[0].markdown[1].value
+
+
+def test_the_drawer_can_be_renamed_with_label(tmp_path: Path) -> None:
+    """`credits.label` replaces the default drawer name and nothing else changes."""
+    app = _run(
+        tmp_path,
+        _HEAD
+        + "  status: real\n  credits:\n    label: About the study\n    cite_as: X\n",
+    )
+    assert [e.label for e in app.expander] == ["About the study"]
+    assert app.expander[0].markdown[0].value == "##### Who made this and how to cite"
+
+
+def test_a_label_alone_does_not_draw_an_empty_drawer(tmp_path: Path) -> None:
+    """With a label but nothing to show, there is no drawer, as without credits at all."""
+    app = _run(tmp_path, _HEAD + "  status: real\n  credits:\n    label: About\n")
+    assert len(app.expander) == 0
 
 
 def test_licence_is_accepted_as_license(tmp_path: Path) -> None:

@@ -9,8 +9,8 @@ import streamlit as st
 if TYPE_CHECKING:
     from vizlish._spec import Author, Credits, Page, Paper, Spec
 
-# The drawer is named for what a reader came to do; the YAML key, `credits`, is
-# named for what the author fills in.
+# The default drawer name says what a reader came to do; the YAML key, `credits`, is
+# named for what the author fills in. `credits.label` renames the drawer.
 _DRAWER = "Cite & reuse"
 
 # Label, badge colour and the notice shown under it. Every status shows a badge,
@@ -78,7 +78,7 @@ def _credits(credits: Credits) -> None:
     groups = [("Who made this and how to cite", who), ("Reuse terms", reuse)]
     shown = [(title, parts) for title, parts in groups if parts]
     if shown:
-        with st.expander(_DRAWER):
+        with st.expander(credits.label or _DRAWER):
             for title, parts in shown:
                 st.markdown(f"##### {title}")
                 st.markdown("\n\n".join(parts))
