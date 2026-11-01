@@ -7,7 +7,11 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 if TYPE_CHECKING:
-    from vizlish._spec import About, Author, Page, Spec
+    from vizlish._spec import Author, Credits, Page, Paper, Spec
+
+# The drawer is named for what a reader came to do; the YAML key, `credits`, is
+# named for what the author fills in.
+_DRAWER = "Cite & reuse"
 
 # Label, badge colour and the notice shown under it. Every status shows a badge,
 # real data included, so a missing badge never reads as "trust me".
@@ -26,6 +30,14 @@ _STATUS = {
 }
 
 
+def _field(label: str, value: str) -> str:
+    return f"**{label}**  \n{value}"
+
+
+def _doi_link(doi: str) -> str:
+    return f"[{doi}](https://doi.org/{doi})"
+
+
 def _author_line(author: Author) -> str:
     line = author.name
     if author.affiliation:
@@ -35,30 +47,41 @@ def _author_line(author: Author) -> str:
     return line
 
 
-def _about(about: About) -> None:
-    lines: list[str] = []
-    if about.authors:
-        lines.append(
-            "**Authors**  \n" + "  \n".join(_author_line(a) for a in about.authors)
-        )
-    if about.citation:
-        cite = about.citation
-        if cite.cite_as:
-            lines.append(f"**Cite as**  \n{cite.cite_as}")
-        if cite.doi:
-            lines.append(f"**DOI**  \n[{cite.doi}](https://doi.org/{cite.doi})")
-        if cite.paper:
-            lines.append(f"**Paper**  \n{cite.paper}")
-    if about.license:
-        if about.license.content:
-            lines.append(f"**Content licence**  \n{about.license.content}")
-        if about.license.data_terms:
-            lines.append(f"**Data terms**  \n{about.license.data_terms}")
-    if about.page_version:
-        lines.append(f"**Page version**  \n{about.page_version}")
-    if lines:
-        with st.expander("About this page"):
-            st.markdown("\n\n".join(lines))
+def _paper_line(paper: Paper) -> str:
+    if paper.doi:
+        return f"{paper.title} ({_doi_link(paper.doi)})"
+    if paper.url:
+        return f"{paper.title} ([link]({paper.url}))"
+    return paper.title
+
+
+def _credits(credits: Credits) -> None:
+    who: list[str] = []
+    if credits.authors:
+        authors = "  \n".join(_author_line(a) for a in credits.authors)
+        who.append(_field("Authors", authors))
+    if credits.cite_as:
+        who.append(_field("Cite as", credits.cite_as))
+    if credits.doi:
+        who.append(_field("DOI", _doi_link(credits.doi)))
+    if credits.paper:
+        who.append(_field("Paper", _paper_line(credits.paper)))
+    reuse: list[str] = []
+    if credits.license:
+        reuse.append(_field("Licence", credits.license))
+    if credits.data_terms:
+        reuse.append(_field("Data terms", credits.data_terms))
+    if credits.data_release:
+        reuse.append(_field("Data release", credits.data_release))
+    if credits.page_version:
+        reuse.append(_field("Page version", credits.page_version))
+    groups = [("Who made this and how to cite", who), ("Reuse terms", reuse)]
+    shown = [(title, parts) for title, parts in groups if parts]
+    if shown:
+        with st.expander(_DRAWER):
+            for title, parts in shown:
+                st.markdown(f"##### {title}")
+                st.markdown("\n\n".join(parts))
 
 
 def _heading(page: Page) -> None:
@@ -74,7 +97,7 @@ def _heading(page: Page) -> None:
 
 
 def render(spec: Spec) -> None:
-    """Draw a page from a checked spec: title, status, summary and the "About" drawer.
+    """Draw a page from a checked spec: title, status, summary and the credits drawer.
 
     This sets the browser tab's title and icon, so call it before any other
     Vizlish command.
@@ -94,5 +117,5 @@ def render(spec: Spec) -> None:
         page_title=page.title.text, page_icon=page.title.icon, layout="wide"
     )
     _heading(page)
-    if page.about:
-        _about(page.about)
+    if page.credits:
+        _credits(page.credits)

@@ -33,7 +33,7 @@ _SUMMARY_MAX = 200
 
 @dataclasses.dataclass(frozen=True)
 class Author:
-    """One author, shown in the "About this page" drawer."""
+    """One author; ``authors: ["Name"]`` is shorthand for ``{name: "Name"}``."""
 
     name: str
     affiliation: str | None = None
@@ -50,37 +50,47 @@ class Author:
             )
 
 
-@dataclasses.dataclass(frozen=True)
-class Citation:
-    """How to cite the page and the paper it belongs to."""
+def _check_doi(doi: str | None) -> None:
+    if doi is not None and not doi.startswith("10."):
+        raise ValueError(f"doi {doi!r} should start with '10.', like 10.1234/abcd")
 
-    cite_as: str | None = None
+
+@dataclasses.dataclass(frozen=True)
+class Paper:
+    """The paper the page belongs to; ``paper: "Title"`` is shorthand for its title."""
+
+    title: str
     doi: str | None = None
-    paper: str | None = None
+    url: str | None = None
+
+    shorthand: ClassVar[str] = "title"
 
     def __post_init__(self) -> None:
-        if self.doi is not None and not self.doi.startswith("10."):
-            raise ValueError(
-                f"doi {self.doi!r} should start with '10.', like 10.1234/abcd"
-            )
+        if not self.title.strip():
+            raise ValueError("a paper needs a title")
+        _check_doi(self.doi)
+        if self.url is not None and not self.url.startswith(("http://", "https://")):
+            raise ValueError(f"url {self.url!r} should start with http:// or https://")
 
 
 @dataclasses.dataclass(frozen=True)
-class License:
-    """The licence of the page content and the terms of the data behind it."""
-
-    content: str | None = None
-    data_terms: str | None = None
-
-
-@dataclasses.dataclass(frozen=True)
-class About:
-    """Who made the page and how to cite it; shown in one drawer."""
+class Credits:
+    """Who made the study, how to cite it and the terms of reuse; shown in one drawer."""
 
     authors: tuple[Author, ...] = ()
-    citation: Citation | None = None
-    license: License | None = None
+    cite_as: str | None = None
+    doi: str | None = None  # of this page or result; the paper's DOI goes in `paper`
+    paper: Paper | None = None
+    license: str | None = None
+    data_terms: str | None = None
+    data_release: str | None = None
     page_version: str | None = None
+
+    # The British spelling is accepted for `license`.
+    aliases: ClassVar[dict[str, str]] = {"licence": "license"}
+
+    def __post_init__(self) -> None:
+        _check_doi(self.doi)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -105,7 +115,7 @@ class Page:
     status: Status
     subtitle: str | None = None
     summary: str | None = None
-    about: About | None = None
+    credits: Credits | None = None
 
     def __post_init__(self) -> None:
         if self.summary is not None and len(self.summary) > _SUMMARY_MAX:
@@ -171,6 +181,12 @@ def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
     if not isinstance(value, dict):
         errors.append(f"{path}: expected a mapping of options, got {value!r}")
         return None
+    aliases = getattr(cls, "aliases", {})
+    for alias, target in aliases.items():
+        if alias in value and target in value:
+            errors.append(f"{path}: use either {target!r} or {alias!r}, not both")
+            return None
+    value = {aliases.get(key, key): v for key, v in value.items()}
     hints = typing.get_type_hints(cls)
     fields = {f.name: f for f in dataclasses.fields(cls)}
     before = len(errors)

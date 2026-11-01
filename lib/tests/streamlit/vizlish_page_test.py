@@ -32,7 +32,7 @@ def test_a_title_and_a_status_are_enough() -> None:
     spec = _spec.parse(_page())
     assert spec.page.title == _spec.Title(text="Study")
     assert spec.page.status == "real"
-    assert spec.page.about is None
+    assert spec.page.credits is None
 
 
 def test_a_full_page_builds_every_model() -> None:
@@ -43,7 +43,7 @@ def test_a_full_page_builds_every_model() -> None:
             subtitle="Cohort",
             summary="One sentence.",
             status="synthetic",
-            about={
+            credits={
                 "authors": [
                     {
                         "name": "Ada",
@@ -52,23 +52,25 @@ def test_a_full_page_builds_every_model() -> None:
                     },
                     "Sam",
                 ],
-                "citation": {
-                    "cite_as": "Ada (2026)",
-                    "doi": "10.1234/x",
-                    "paper": "A paper",
-                },
-                "license": {"content": "CC-BY-4.0", "data_terms": "Synthetic"},
+                "cite_as": "Ada (2026)",
+                "doi": "10.1234/x",
+                "paper": {"title": "A paper", "doi": "10.5678/y"},
+                "license": "CC-BY-4.0",
+                "data_terms": "Synthetic",
+                "data_release": "2026-11",
                 "page_version": "0.1",
             },
         )
     )
-    about = spec.page.about
-    assert about is not None
+    given = spec.page.credits
+    assert given is not None
     assert spec.page.title.icon == "🧠"
-    assert [a.name for a in about.authors] == ["Ada", "Sam"]
-    assert about.authors[0].orcid == "0000-0002-1825-0097"
-    assert about.citation == _spec.Citation("Ada (2026)", "10.1234/x", "A paper")
-    assert about.page_version == "0.1"
+    assert [a.name for a in given.authors] == ["Ada", "Sam"]
+    assert given.authors[0].orcid == "0000-0002-1825-0097"
+    assert given.cite_as == "Ada (2026)"
+    assert given.paper == _spec.Paper(title="A paper", doi="10.5678/y")
+    assert given.license == "CC-BY-4.0"
+    assert (given.data_release, given.page_version) == ("2026-11", "0.1")
 
 
 def test_the_spec_is_immutable() -> None:
@@ -114,7 +116,7 @@ def test_the_spec_is_immutable() -> None:
         ),
         pytest.param(
             _page(colour="red"),
-            "page.colour: unknown key; allowed keys: title, status, subtitle, summary, about",
+            "page.colour: unknown key; allowed keys: title, status, subtitle, summary, credits",
             id="unknown-key-lists-the-allowed-ones",
         ),
         pytest.param(_page(title="  "), "the title cannot be empty", id="empty-title"),
@@ -124,34 +126,64 @@ def test_the_spec_is_immutable() -> None:
             id="long-summary",
         ),
         pytest.param(
-            _page(about={"page_version": 1.2}),
-            "page.about.page_version: expected text, got 1.2; put it in quotes",
+            _page(credits={"page_version": 1.2}),
+            "page.credits.page_version: expected text, got 1.2; put it in quotes",
             id="number-for-text",
         ),
         pytest.param(
-            _page(about={"authors": {"name": "Ada"}}),
-            "page.about.authors: expected a list",
+            _page(credits={"authors": {"name": "Ada"}}),
+            "page.credits.authors: expected a list",
             id="authors-not-a-list",
         ),
         pytest.param(
-            _page(about={"authors": [{"name": "Ada", "orcid": "123"}]}),
+            _page(credits={"authors": [{"name": "Ada", "orcid": "123"}]}),
             "should look like 0000-0002-1825-0097",
             id="bad-orcid",
         ),
         pytest.param(
-            _page(about={"authors": [{"affiliation": "Uni"}]}),
-            "page.about.authors[0].name: required but missing",
+            _page(credits={"authors": [{"affiliation": "Uni"}]}),
+            "page.credits.authors[0].name: required but missing",
             id="author-without-name",
         ),
         pytest.param(
-            _page(about={"citation": {"doi": "doi.org/10.1/x"}}),
+            _page(credits={"doi": "doi.org/10.1/x"}),
             "should start with '10.'",
             id="bad-doi",
         ),
         pytest.param(
-            _page(about="Ada"),
-            "page.about: expected a mapping of options",
-            id="about-not-a-mapping",
+            _page(about={"authors": ["Ada"]}),
+            "page.about: unknown key; allowed keys: title, status, subtitle, summary, credits",
+            id="old-about-key",
+        ),
+        pytest.param(
+            _page(credits={"license": "MIT", "licence": "MIT"}),
+            "use either 'license' or 'licence', not both",
+            id="both-spellings-of-license",
+        ),
+        pytest.param(
+            _page(credits={"paper": {"doi": "10.1/x"}}),
+            "page.credits.paper.title: required but missing",
+            id="paper-without-title",
+        ),
+        pytest.param(
+            _page(credits={"paper": {"title": "T", "doi": "doi:10.1/x"}}),
+            "should start with '10.'",
+            id="bad-paper-doi",
+        ),
+        pytest.param(
+            _page(credits={"paper": {"title": "T", "url": "ftp://x"}}),
+            "should start with http:// or https://",
+            id="bad-paper-url",
+        ),
+        pytest.param(
+            _page(credits={"citation": {"cite_as": "x"}}),
+            "page.credits.citation: unknown key; allowed keys:",
+            id="old-nested-citation-key",
+        ),
+        pytest.param(
+            _page(credits="Ada"),
+            "page.credits: expected a mapping of options",
+            id="credits-not-a-mapping",
         ),
         pytest.param(
             {**_page(), "views": {"map": {"type": "viewer"}}},
@@ -266,30 +298,86 @@ def test_real_data_has_no_warning_notice(tmp_path: Path) -> None:
 
 
 def test_render_leaves_out_what_was_not_given(tmp_path: Path) -> None:
-    """No subtitle, summary or About drawer is drawn when none was written."""
+    """No subtitle, summary or credits drawer is drawn when none was written."""
     app = _run(tmp_path, _HEAD + "  status: real\n")
     assert len(app.markdown) == 1
     assert len(app.expander) == 0
 
 
-def test_about_drawer_lists_authors_citation_and_licence(tmp_path: Path) -> None:
-    """Credits go in one 'About this page' drawer, with links for the ORCID and DOI."""
-    app = _run(
+_CREDITS = (
+    "  status: real\n"
+    "  credits:\n"
+    "    authors: [{name: Ada, affiliation: Uni, orcid: 0000-0002-1825-0097}]\n"
+    "    cite_as: Ada (2026)\n"
+    "    doi: 10.1234/x\n"
+    "    paper: {title: A paper, doi: 10.5678/y}\n"
+    "    license: CC-BY-4.0\n"
+    "    data_terms: Aggregates only\n"
+    "    data_release: Release 2025-03\n"
+    "    page_version: '0.1'\n"
+)
+
+
+def test_credits_drawer_is_named_for_what_the_reader_does(tmp_path: Path) -> None:
+    """The drawer is 'Cite & reuse', with the two groups a reader looks for in order."""
+    app = _run(tmp_path, _HEAD + _CREDITS)
+    assert [e.label for e in app.expander] == ["Cite & reuse"]
+    parts = [m.value for m in app.expander[0].markdown]
+    assert parts[0] == "##### Who made this and how to cite"
+    assert parts[2] == "##### Reuse terms"
+
+
+def test_credits_drawer_lists_who_made_it_and_how_to_cite(tmp_path: Path) -> None:
+    """Authors, citation, DOI and paper come first, with links for ORCID and DOIs."""
+    app = _run(tmp_path, _HEAD + _CREDITS)
+    who = app.expander[0].markdown[1].value
+    assert "Ada, Uni ([ORCID](https://orcid.org/0000-0002-1825-0097))" in who
+    assert "**Cite as**  \nAda (2026)" in who
+    assert "[10.1234/x](https://doi.org/10.1234/x)" in who
+    assert "A paper ([10.5678/y](https://doi.org/10.5678/y))" in who
+
+
+def test_credits_drawer_lists_the_terms_of_reuse(tmp_path: Path) -> None:
+    """Licence, data terms, data release and page version are the reuse terms."""
+    app = _run(tmp_path, _HEAD + _CREDITS)
+    reuse = app.expander[0].markdown[3].value
+    assert "**Licence**  \nCC-BY-4.0" in reuse
+    assert "**Data terms**  \nAggregates only" in reuse
+    assert "**Data release**  \nRelease 2025-03" in reuse
+    assert "**Page version**  \n0.1" in reuse
+
+
+def test_a_group_with_nothing_in_it_is_left_out(tmp_path: Path) -> None:
+    """A drawer with only citation fields has no 'Reuse terms' heading, and the reverse."""
+    only_who = _run(tmp_path, _HEAD + "  status: real\n  credits:\n    cite_as: X\n")
+    assert (
+        only_who.expander[0].markdown[0].value == "##### Who made this and how to cite"
+    )
+    assert "Reuse terms" not in " ".join(m.value for m in only_who.expander[0].markdown)
+    only_reuse = _run(
+        tmp_path, _HEAD + "  status: real\n  credits:\n    license: MIT\n"
+    )
+    assert "Who made this" not in " ".join(
+        m.value for m in only_reuse.expander[0].markdown
+    )
+
+
+def test_a_paper_link_uses_the_url_when_there_is_no_doi(tmp_path: Path) -> None:
+    """A paper with only a URL links to it; one with only a title shows the title."""
+    with_url = _run(
         tmp_path,
         _HEAD
-        + "  status: real\n"
-        + "  about:\n"
-        + "    authors: [{name: Ada, affiliation: Uni, orcid: 0000-0002-1825-0097}]\n"
-        + "    citation: {cite_as: Ada (2026), doi: 10.1234/x}\n"
-        + "    license: {content: CC-BY-4.0}\n"
-        + "    page_version: '0.1'\n",
+        + "  status: real\n  credits:\n    paper: {title: P, url: 'https://x.org/p'}\n",
     )
-    assert [e.label for e in app.expander] == ["About this page"]
-    text = app.expander[0].markdown[0].value
-    assert "Ada, Uni ([ORCID](https://orcid.org/0000-0002-1825-0097))" in text
-    assert "[10.1234/x](https://doi.org/10.1234/x)" in text
-    assert "CC-BY-4.0" in text
-    assert "**Page version**  \n0.1" in text
+    assert "P ([link](https://x.org/p))" in with_url.expander[0].markdown[1].value
+    title_only = _run(tmp_path, _HEAD + "  status: real\n  credits:\n    paper: P\n")
+    assert "**Paper**  \nP" in title_only.expander[0].markdown[1].value
+
+
+def test_licence_is_accepted_as_license(tmp_path: Path) -> None:
+    """The British spelling is read as the same key and shown the same way."""
+    app = _run(tmp_path, _HEAD + "  status: real\n  credits:\n    licence: CC0-1.0\n")
+    assert "**Licence**  \nCC0-1.0" in app.expander[0].markdown[1].value
 
 
 def test_a_bad_page_shows_the_problems_instead_of_a_blank_page(tmp_path: Path) -> None:
