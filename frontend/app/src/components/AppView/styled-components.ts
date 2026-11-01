@@ -153,10 +153,11 @@ export const StyledAppViewBlockContainer =
       let topPadding = littlePadding // Default: 2.25rem
 
       if (!embedded) {
-        // Dashboard density: content starts near the top. Upstream reserves
+        // Dashboard density: content starts close to the top. Upstream reserves
         // 6rem/8rem here for a centered article layout, which leaves a dead
-        // band above the first panel.
-        topPadding = hasTopNav ? "4rem" : "1.5rem"
+        // band above the first panel. The header is 3.75rem tall and sits on
+        // top of the content, so less than that hides the first line.
+        topPadding = hasTopNav ? "4rem" : "4.5rem"
       } else if (showPadding || showToolbar) {
         // 6rem if embedded with show_padding or show_toolbar
         topPadding = "6rem"

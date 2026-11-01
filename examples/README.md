@@ -12,6 +12,9 @@ Both let you pick a region from a dropdown, or click one in the image, to show o
 that region, and hover a region for its details. The rest of this page covers the
 CT viewer. The brain example needs the same build steps (2 to 5) and then no data.
 
+A third folder, [page/](page/README.md), is not a viewer website. It shows how a
+study's title, status and credits are written in a `study.yaml` file.
+
 ```python
 import vizlish as vz
 
@@ -69,6 +72,7 @@ by accident.
 examples/
   app.py        the CT viewer website: run this
   brain/        the synthetic brain MRI website (its own app.py)
+  page/         a page heading written in study.yaml (see page/README.md)
   README.md     this file
   data/         your local data (git-ignored)
   support/      everything else; not needed to run either website
