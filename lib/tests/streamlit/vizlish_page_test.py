@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import re
+from pathlib import Path
+from typing import Any
 
 import pytest
 import vizlish as vz
+import yaml
 from vizlish import _spec
 
 from streamlit.errors import StreamlitAPIException
 from streamlit.testing.v1 import AppTest
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _page(**page: Any) -> dict[str, Any]:
@@ -412,3 +412,21 @@ def test_a_bad_page_shows_the_problems_instead_of_a_blank_page(tmp_path: Path) -
     app = _run(tmp_path, _HEAD + "  status: final\n")
     assert len(app.exception) == 1
     assert "page.status" in app.exception[0].value
+
+
+_EXAMPLE = Path(__file__).parents[3] / "examples" / "page"
+
+
+def test_the_yaml_examples_in_the_readme_are_valid() -> None:
+    """Every YAML example in the page README loads, so the guide cannot drift from the code."""
+    blocks = re.findall(
+        r"```yaml\n(.*?)```", (_EXAMPLE / "README.md").read_text(), re.DOTALL
+    )
+    assert len(blocks) >= 2
+    for block in blocks:
+        assert _spec.parse(yaml.safe_load(block), "README.md")
+
+
+def test_the_example_page_is_valid() -> None:
+    """The example study.yaml loads with the current models."""
+    assert vz.load(_EXAMPLE / "study.yaml").page.credits is not None
