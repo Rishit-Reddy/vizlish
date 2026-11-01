@@ -1,6 +1,6 @@
 # The `page` block
 
-The top of a study page (title, status, summary and credits) is described in a
+The top of a study page (title, summary and credits) is described in a
 `study.yaml` file instead of in Python. This folder is a working example.
 
 ```bash
@@ -16,10 +16,9 @@ a change. (Edits to Vizlish's own Python code need the server restarted.)
 vizlish: 1
 page:
   title: Brain MRI study
-  status: synthetic
 ```
 
-That is all that is required: the version, a title and a status. `app.py` is three lines:
+That is all that is required: the version and a title. `app.py` is three lines:
 
 ```python
 import vizlish as vz
@@ -37,7 +36,6 @@ vizlish: 1
 page:
   title: {text: Brain MRI study, icon: "🧠"}
   subtitle: A synthetic example, no data needed
-  status: synthetic
   summary: Region volumes shrink with age in this made-up cohort.
   credits:
     label: Cite & reuse          # the drawer's name; this is the default
@@ -55,18 +53,8 @@ page:
 
 ## What the page shows
 
-From the top: the **title**, the **subtitle**, a **status badge** (with a one-line
-notice for synthetic and preliminary pages), the **summary**, and a collapsed
+From the top: the **title**, the **subtitle**, the **summary**, and a collapsed
 drawer with the **credits**.
-
-The status badge is always shown, including for real data, so a page never looks
-trustworthy just because a warning is missing.
-
-| `status` | Badge | Notice under it |
-|---|---|---|
-| `real` | Real data (green) | none |
-| `synthetic` | Synthetic data (orange) | "Everything on this page is made up for illustration." |
-| `preliminary` | Preliminary (violet) | "These results may change before publication." |
 
 ## Every key
 
@@ -77,7 +65,6 @@ Unknown keys are errors, so a typo never silently does nothing.
 | Key | Required | What it is |
 |---|---|---|
 | `title` | yes | The heading. Plain text, or `{text, icon}`. The `icon` (an emoji) shows in the browser tab, not in the heading. |
-| `status` | yes | `real`, `synthetic` or `preliminary`. |
 | `subtitle` | no | One line under the title. |
 | `summary` | no | One sentence saying what was found, at most 200 characters. Markdown works. |
 | `credits` | no | The drawer below. |
@@ -106,9 +93,7 @@ at once. These are real messages:
 
 | Mistake | Message |
 |---|---|
-| No status | `page.status: required but missing; use one of 'real', 'synthetic', 'preliminary'` |
 | Misspelt key | `page.title.txt: unknown key; did you mean 'text'?` |
-| Wrong status | `page.status: 'final' is not allowed; use one of 'real', 'synthetic', 'preliminary'` |
 | Version as a number | `page.credits.page_version: expected text, got 1.2; put it in quotes if it is text` |
 | Bad ORCID | `page.credits.authors[0]: orcid '123' should look like 0000-0002-1825-0097` |
 | Summary too long | `page: summary is 201 characters; keep it to one sentence of at most 200` |

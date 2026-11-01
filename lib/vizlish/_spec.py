@@ -22,7 +22,6 @@ import yaml
 from streamlit.errors import StreamlitAPIException
 
 VERSION = 1
-Status = Literal["real", "synthetic", "preliminary"]
 
 # Keys of later versions of the spec. Naming them explains the error better than
 # "unknown key".
@@ -112,10 +111,9 @@ class Title:
 
 @dataclasses.dataclass(frozen=True)
 class Page:
-    """Everything about the page itself: heading, status, summary and credits."""
+    """Everything about the page itself: heading, summary and credits."""
 
     title: Title
-    status: Status
     subtitle: str | None = None
     summary: str | None = None
     credits: Credits | None = None

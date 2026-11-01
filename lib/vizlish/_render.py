@@ -13,22 +13,6 @@ if TYPE_CHECKING:
 # named for what the author fills in. `credits.label` renames the drawer.
 _DRAWER = "Cite & reuse"
 
-# Label, badge colour and the notice shown under it. Every status shows a badge,
-# real data included, so a missing badge never reads as "trust me".
-_STATUS = {
-    "real": ("Real data", "green", None),
-    "synthetic": (
-        "Synthetic data",
-        "orange",
-        "Everything on this page is made up for illustration.",
-    ),
-    "preliminary": (
-        "Preliminary",
-        "violet",
-        "These results may change before publication.",
-    ),
-}
-
 
 def _field(label: str, value: str) -> str:
     return f"**{label}**  \n{value}"
@@ -88,16 +72,12 @@ def _heading(page: Page) -> None:
     st.title(page.title.text)
     if page.subtitle:
         st.caption(page.subtitle)
-    label, color, notice = _STATUS[page.status]
-    st.badge(label, color=color)
-    if notice:
-        st.caption(notice)
     if page.summary:
         st.markdown(page.summary)
 
 
 def render(spec: Spec) -> None:
-    """Draw a page from a checked spec: title, status, summary and the credits drawer.
+    """Draw a page from a checked spec: title, subtitle, summary and the credits drawer.
 
     This sets the browser tab's title and icon, so call it before any other
     Vizlish command.

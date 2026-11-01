@@ -1,17 +1,18 @@
 vizlish: 1
 page:
   title: {text: Brain MRI study, icon: "🧠"}
-  subtitle: A synthetic example, no data needed
-  status: synthetic
+  subtitle: A synthetic example, no data needed 
   summary: Region volumes shrink with age in this made-up cohort.
   credits:
+    label: About the study
     authors:
       - {name: Ada Example, affiliation: Example University, orcid: 0000-0002-1825-0097}
       - name: Sam Sample
-    cite_as: "Example A, Sample S. (2026). Brain MRI study (synthetic)."
+      - {name: Taylor Test, affiliation: Example University}
+      - name: Jordan Placeholder
+    cite_as: "Example A, Sample S., Test T., Placeholder J. (2026). Brain MRI study (synthetic)."
     doi: 10.1234/example
     paper: {title: "Region volumes in a made-up cohort", doi: 10.5678/paper}
     license: CC-BY-4.0
     data_terms: "Synthetic data, no restrictions"
-    data_release: "Generated 2026-11-01"
     page_version: "0.1"
