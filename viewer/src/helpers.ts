@@ -39,3 +39,9 @@ export function visibleHoverLabel(
 ): number | undefined {
   return selection === null || label === 0 || label === selection ? label : undefined
 }
+
+// What the loading overlay says for one file: "Image 42%" or "Image 3.1 MB" when the size is unknown.
+export function progressText(what: string, loaded: number, total: number | undefined): string {
+  if (total && total > 0) return `${what} ${Math.min(Math.round((loaded / total) * 100), 100)}%`
+  return `${what} ${(loaded / 1e6).toFixed(1)} MB`
+}

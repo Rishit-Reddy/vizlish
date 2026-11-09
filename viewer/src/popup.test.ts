@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { pinAfterClick, placePopup, popupHtml, popupMaxWidth } from "./popup"
+import { pinAfterClick, placePopup, popupContent, popupHtml, popupMaxWidth } from "./popup"
 
 describe("popupHtml", () => {
   it("shows the name, the rows, then each block in order", () => {
@@ -83,5 +83,29 @@ describe("placePopup", () => {
   it("never leaves the box, even when the popup is wider than it", () => {
     expect(placePopup(10, 10, 500, 40, 300, 30)).toEqual([0, 0])
     expect(placePopup(250, 5, 120, 20, 300, 300)[0]).toBe(116)
+  })
+})
+
+describe("popupContent", () => {
+  it("shows the details once they are ready", () => {
+    const liver = { name: "Liver", rows: [["Volume", "1.4 L"]] as [string, string][] }
+    expect(popupContent({ state: "ready", hover: liver }, "Label 5")).toBe(liver)
+  })
+
+  it("names the label and says the details are loading", () => {
+    expect(popupContent({ state: "loading" }, "Liver")).toEqual({
+      name: "Liver",
+      blocks: [{ type: "text", text: "Loading details…" }],
+    })
+  })
+
+  it("says why the details could not be loaded", () => {
+    const shown = popupContent({ state: "failed", error: "HTTP 404" }, "Liver")
+    expect(shown?.name).toBe("Liver")
+    expect(popupHtml(shown!)).toContain("Could not load details (HTTP 404).")
+  })
+
+  it("shows nothing for a label without details", () => {
+    expect(popupContent({ state: "none" }, "Liver")).toBeUndefined()
   })
 })

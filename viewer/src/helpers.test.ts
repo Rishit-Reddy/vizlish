@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { clickedSelection, labelColor, passedSelection, visibleHoverLabel } from "./helpers"
+import { clickedSelection, labelColor, passedSelection, progressText, visibleHoverLabel } from "./helpers"
 
 describe("labelColor", () => {
   it("is deterministic and opaque, with channels in 0-255", () => {
@@ -68,5 +68,14 @@ describe("visibleHoverLabel", () => {
     expect(visibleHoverLabel(0, null)).toBe(0)
     expect(visibleHoverLabel(undefined, 1)).toBeUndefined()
     expect(visibleHoverLabel(undefined, null)).toBeUndefined()
+  })
+})
+
+describe("progressText", () => {
+  it("shows a percentage when the size is known, else megabytes", () => {
+    expect(progressText("Image", 50, 200)).toBe("Image 25%")
+    expect(progressText("Image", 300, 200)).toBe("Image 100%")
+    expect(progressText("Overlay", 3_100_000, undefined)).toBe("Overlay 3.1 MB")
+    expect(progressText("Overlay", 0, 0)).toBe("Overlay 0.0 MB")
   })
 })

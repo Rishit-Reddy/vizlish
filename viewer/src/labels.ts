@@ -1,8 +1,57 @@
-// The label overlay: which labels a labelmap holds, where each one is, and which
-// are visible.
+// The label overlay: which labels a labelmap holds, where each one is, which
+// are visible, and what the hover popup says about each one.
 import { cache, type Types } from "@cornerstonejs/core"
 import { Enums as ToolsEnums, segmentation } from "@cornerstonejs/tools"
 import { labelColor } from "./helpers"
+import type { Hover } from "./popup"
+
+// Where a viewer's hover details live: label n is in bucket floor(n / bucket_size),
+// one JSON file per bucket mapping label (as a string) to its Hover.
+export interface HoverIndex {
+  bucket_size: number
+  urls: Record<string, string>
+}
+
+export function bucketUrl(index: HoverIndex | null | undefined, label: number): string | undefined {
+  return index?.urls[String(Math.floor(label / index.bucket_size))]
+}
+
+export type HoverLookup =
+  | { state: "none" } // no details for this label
+  | { state: "loading" }
+  | { state: "failed"; error: string }
+  | { state: "ready"; hover: Hover }
+
+// Fetches each bucket once, on the first hover over one of its labels.
+// `settled` is called when a fetch finishes, so the caller can redraw the popup.
+// A failed bucket stays failed until the details change (new URLs) or the page reloads.
+export function hoverCache(fetchBucket: (url: string) => Promise<Record<string, Hover>>, settled: () => void) {
+  const buckets = new Map<string, { entries?: Record<string, Hover>; error?: string }>()
+  return (index: HoverIndex | null | undefined, label: number): HoverLookup => {
+    const url = bucketUrl(index, label)
+    if (url === undefined) return { state: "none" }
+    let bucket = buckets.get(url)
+    if (!bucket) {
+      const entry: { entries?: Record<string, Hover>; error?: string } = {}
+      bucket = entry
+      buckets.set(url, entry)
+      fetchBucket(url)
+        .then((entries) => (entry.entries = entries))
+        .catch((err: unknown) => (entry.error = err instanceof Error ? err.message : String(err)))
+        .finally(settled)
+    }
+    if (bucket.error !== undefined) return { state: "failed", error: bucket.error }
+    if (!bucket.entries) return { state: "loading" }
+    const hover = bucket.entries[String(label)]
+    return hover ? { state: "ready", hover } : { state: "none" }
+  }
+}
+
+export async function fetchHoverBucket(url: string): Promise<Record<string, Hover>> {
+  const response = await fetch(new URL(url, location.href).href)
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return (await response.json()) as Record<string, Hover>
+}
 
 export function createLabels(segId: string, maskVolumeId: string, viewportIds: string[]) {
   let present: number[] = [] // label values that occur in the mask

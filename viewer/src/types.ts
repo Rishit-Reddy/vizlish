@@ -1,4 +1,4 @@
-import type { Hover } from "./popup"
+import type { HoverIndex } from "./labels"
 
 export interface ViewerData {
   base_url: string
@@ -6,7 +6,7 @@ export interface ViewerData {
   labels?: Record<string, string> // label value -> display name
   window?: [number, number] // initial display range [lower, upper], e.g. CT HU
   selected?: number | null // show only this label and scroll to it; null shows all
-  hover?: Record<string, Hover> // label value -> what the hover popup shows
+  hover?: HoverIndex | null // where to fetch what the hover popup shows, per label
 }
 
 export interface Component {

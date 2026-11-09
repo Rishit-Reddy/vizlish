@@ -122,6 +122,7 @@ def mounted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
     dist.mkdir()
     (dist / "viewer-test.js").write_text("")
     monkeypatch.setattr(_viewer, "_DIST", dist)
+    monkeypatch.setattr(_viewer, "_HOVER_DIR", tmp_path / "hover")
     calls: dict[str, Any] = {}
 
     def component(*_args: Any, **_kwargs: Any) -> Any:
@@ -153,10 +154,20 @@ def test_viewer_registers_the_selection_as_state(
     assert callable(mounted["on_click_change"])
 
 
-def test_viewer_sends_hover_details_keyed_by_label(
-    mounted: dict[str, Any], volume: Path
+def _fetch_hover(client: TestClient, hover: dict[str, Any]) -> dict[str, Any]:
+    """Fetch every bucket the viewer was given, as the browser would on hover."""
+    entries: dict[str, Any] = {}
+    for url in hover["urls"].values():
+        response = client.get(url)
+        assert response.status_code == 200
+        entries.update(response.json())
+    return entries
+
+
+def test_viewer_serves_hover_details_in_buckets_by_label(
+    mounted: dict[str, Any], volume: Path, client: TestClient
 ) -> None:
-    """Valid popup details reach the browser unchanged, keyed by label number."""
+    """Valid popup details reach the browser unchanged, fetched by label bucket."""
     details = {
         5: {
             "name": "Liver",
@@ -173,17 +184,47 @@ def test_viewer_sends_hover_details_keyed_by_label(
             ],
         },
         7: {"name": "Spleen"},
+        600: {"name": "Supervoxel 600"},
     }
     vz.viewer(volume, details=details, key="v")
-    assert mounted["data"]["hover"] == {"5": details[5], "7": details[7]}
+    hover = mounted["data"]["hover"]
+    assert hover["bucket_size"] == _viewer._BUCKET_SIZE == 256
+    # Labels 5 and 7 share bucket 0; label 600 is in bucket 2.
+    assert set(hover["urls"]) == {"0", "2"}
+    assert client.get(hover["urls"]["0"]).json() == {"5": details[5], "7": details[7]}
+    assert _fetch_hover(client, hover) == {str(k): v for k, v in details.items()}
+
+
+def test_viewer_reuses_hover_urls_until_the_details_change(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A rerun with the same details sends the same URLs, so nothing is refetched."""
+    details = {1: {"name": "Spleen"}, 300: {"name": "Liver"}}
+    vz.viewer(volume, details=details, key="v")
+    first = mounted["data"]["hover"]["urls"]
+    vz.viewer(volume, details=dict(details), key="v")
+    assert mounted["data"]["hover"]["urls"] == first
+    vz.viewer(volume, details={**details, 1: {"name": "Kidney"}}, key="v")
+    changed = mounted["data"]["hover"]["urls"]
+    # Only the bucket that changed gets a new file.
+    assert changed["0"] != first["0"]
+    assert changed["1"] == first["1"]
 
 
 def test_viewer_without_details_sends_no_hover(
     mounted: dict[str, Any], volume: Path
 ) -> None:
-    """With no details, the browser gets an empty hover table, not an error."""
+    """With no details, the browser gets no hover index, not an error."""
     vz.viewer(volume, key="v")
-    assert mounted["data"]["hover"] == {}
+    assert mounted["data"]["hover"] is None
+
+
+@pytest.mark.parametrize("label", [0, -3, "5", 2.0, True])
+def test_viewer_rejects_hover_details_for_a_non_label(
+    mounted: dict[str, Any], volume: Path, label: Any
+) -> None:
+    with pytest.raises(StreamlitAPIException, match="positive integers"):
+        vz.viewer(volume, details={label: {"name": "Liver"}}, key="v")
 
 
 _POINTS = [[1, 2]]
