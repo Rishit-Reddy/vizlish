@@ -165,10 +165,12 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
     }
   }
 
-  // Show only `sel` in one viewport; null shows every label, or none with `noneHides`.
-  const showOnly = (vpId: string, sel: number | null, noneHides = false) => {
+  // Show only the labels in `sel` in one viewport; an empty list shows every label,
+  // or none with `noneHides`.
+  const showOnly = (vpId: string, sel: number[], noneHides = false) => {
+    const shown = new Set(sel)
     for (const l of present) {
-      const visible = sel === null ? !noneHides : l === sel
+      const visible = shown.size === 0 ? !noneHides : shown.has(l)
       segmentation.config.visibility.setSegmentIndexVisibility(vpId, spec, l, visible)
     }
   }

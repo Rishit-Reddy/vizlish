@@ -151,6 +151,16 @@ def _colormap(path: str | os.PathLike[str]) -> dict[str, Any]:
         raise _bad_colormap(path, f"neutral {neutral!r} is not a number.") from err
 
 
+def _groups(
+    groups: dict[str, list[int | str]] | None, labels: dict[int, str]
+) -> dict[str, list[int]]:
+    """Resolve each group's label names to numbers for the browser."""
+    return {
+        name: [_label(value, labels) for value in members]
+        for name, members in (groups or {}).items()
+    }
+
+
 # What a hover popup may hold, and which keys each part accepts.
 _DETAIL_KEYS = {"name", "rows", "blocks"}
 _MAX_POINTS = 5000  # per block: keeps a popup quick to fetch and draw
@@ -339,7 +349,8 @@ def viewer(
     *,
     labels: dict[int, str] | None = None,
     details: dict[int, dict[str, Any]] | None = None,
-    selected: int | str | None = None,
+    selected: int | str | list[int | str] | None = None,
+    groups: dict[str, list[int | str]] | None = None,
     window: tuple[float, float] | None = None,
     orientations: Sequence[str] = ORIENTATIONS,
     start: str | None = None,
@@ -411,11 +422,18 @@ def viewer(
         first reaches a label, so tens of thousands of labels stay fast.
         Over a heatmap they are keyed by region: hovering shows the region's
         name and the value, then that region's rows and blocks.
-    selected : int, str or None
-        A label number or name. If set, only that label stays visible and the view
-        scrolls to it. Changing it does not reload the volumes. If this is
-        ``None`` (default), all labels are shown. In heatmap mode it selects a
-        region of ``regions``: only its outline is drawn.
+    selected : int, str, list or None
+        A label number or name, or a list of them. If set, only those labels stay
+        visible and the view scrolls to the last one. Changing it does not reload
+        the volumes. If this is ``None`` (default) or ``[]``, all labels are shown.
+        In heatmap mode it selects regions of ``regions``: only their outlines
+        are drawn.
+    groups : dict or None
+        Maps a group name to its label numbers or names, for example
+        ``{"Organs": ["Liver", "Spleen"], "Skeleton": [20, 21]}``. Each group
+        shows as a chip above the image. Clicking a chip selects all of its labels,
+        or deselects them if they are all selected already. An unknown name
+        raises an error. If this is ``None`` (default), no chips are shown.
     window : tuple of float, or None
         The initial display range (lower, upper) of ``image``, for example
         ``(-160, 240)`` for soft tissue on a CT. If this is ``None`` (default),
@@ -499,9 +517,16 @@ def viewer(
     -------
     ComponentResult
         ``result.click`` holds the last click, as above, or ``None``.
-        ``result.selected`` holds the selected label number, or ``None`` when
-        every label is shown. Clicking a label selects it and clicking the
-        background clears it; passing a different ``selected`` replaces it.
+        ``result.selection`` holds the list of selected label numbers, in the
+        order they were selected, or ``[]`` when every label is shown. Clicking a
+        label selects only it, and clicking the background clears the list.
+        Cmd-, Ctrl- or Shift-clicking a label adds or removes it. Only the
+        selected labels stay visible.
+        ``result.selected`` holds the most recently selected label number, the
+        last item of ``result.selection``, or ``None`` when it is empty. Passing
+        a different ``selected`` replaces the whole selection with it. Passing
+        back ``result.selected`` or ``result.selection`` itself, for example to
+        keep a dropdown in sync, keeps the selection as it is.
 
     Examples
     --------
@@ -562,7 +587,12 @@ def viewer(
             }
         )
     names = labels or {}
-    chosen = None if selected is None else _label(selected, names)
+    if isinstance(selected, list):
+        chosen = [_label(value, names) for value in selected]
+        sent: int | list[int] | None = chosen
+    else:
+        sent = None if selected is None else _label(selected, names)
+        chosen = [] if sent is None else [sent]
     mount = st.components.v2.component(
         "vizlish.viewer", js="viewer-*.js", isolate_styles=False
     )
@@ -583,7 +613,8 @@ def viewer(
             "colormap": _colormap(colormap) if colormap is not None else None,
             "overlay_label": overlay_label,
             "regions_url": _url(regions) if regions is not None else None,
-            "selected": chosen,
+            "selected": sent,
+            "groups": _groups(groups, names),
             "orientations": list(orientations),
             "start": start or orientations[0],
             "hover": _hover_buckets(details),
@@ -591,7 +622,8 @@ def viewer(
             "also": also,
         },
         height=height,
-        default={"selected": chosen},
+        default={"selected": chosen[-1] if chosen else None, "selection": chosen},
         on_click_change=on_click or (lambda: None),
         on_selected_change=lambda: None,
+        on_selection_change=lambda: None,
     )
