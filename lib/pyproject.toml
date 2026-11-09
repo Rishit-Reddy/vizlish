@@ -196,8 +196,11 @@ filterwarnings = [
   "ignore::UserWarning:altair.*:",
   "ignore::DeprecationWarning:flatbuffers.*:",
   "ignore::DeprecationWarning:keras_preprocessing.*:",
-  # Plotly uses deprecated Matplotlib converter API (Matplotlib 3.10+)
-  "ignore:The converter attribute was deprecated:matplotlib.MatplotlibDeprecationWarning:plotly.*:",
+  # Plotly uses deprecated Matplotlib converter API (Matplotlib 3.10+).
+  # The category is DeprecationWarning (the base of MatplotlibDeprecationWarning)
+  # because naming a matplotlib class makes pytest import matplotlib while parsing
+  # this config, before Streamlit sets MPLBACKEND=Agg, so macOS picks 'macosx'.
+  "ignore:The converter attribute was deprecated:DeprecationWarning:plotly.*:",
   # Altair selection deduplication warning - informational, not actionable
   "ignore:Automatically deduplicated selection parameter:UserWarning:",
 
