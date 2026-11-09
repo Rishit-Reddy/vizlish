@@ -93,7 +93,6 @@ import {
   getLocaleLanguage,
   getPreferredTheme,
   getQueryString,
-  getScreencastTimestamp,
   getTimezone,
   getTimezoneOffset,
   getUrl,
@@ -2606,14 +2605,6 @@ export class App extends PureComponent<Props, State> {
     }
   }
 
-  screencastCallback = (): void => {
-    const { scriptName } = this.state
-    const { startRecording } = this.props.screenCast
-    const date = getScreencastTimestamp()
-
-    startRecording(`streamlit-${scriptName}-${date}`)
-  }
-
   handleFullScreen = (isFullScreen: boolean): void => {
     this.setState({ isFullScreen })
   }
@@ -2994,9 +2985,6 @@ export class App extends PureComponent<Props, State> {
                       quickRerunCallback={this.rerunScript}
                       clearCacheCallback={this.openClearCacheDialog}
                       aboutCallback={this.aboutCallback}
-                      printCallback={this.printCallback}
-                      screencastCallback={this.screencastCallback}
-                      screenCastState={this.props.screenCast.currentState}
                       hostMenuItems={hostMenuItems}
                       developmentMode={developmentMode}
                       sendMessageToHost={

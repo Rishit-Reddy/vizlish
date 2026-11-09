@@ -14,39 +14,13 @@
  * limitations under the License.
  */
 
-import { keyframes } from "@emotion/react"
-import { Keyframes } from "@emotion/serialize"
 import styled from "@emotion/styled"
 
 import {
-  EmotionTheme,
   getOverlayZIndex,
   getPopoverContainerStyle,
   hasLightBackgroundColor,
 } from "@streamlit/lib"
-
-const recordingIndicatorPulse = (theme: EmotionTheme): Keyframes => keyframes`
-0% {
-  box-shadow: 0 0 ${theme.spacing.twoXS} ${theme.colors.redTextColor};
-}
-50% {
-  box-shadow: 0 0 ${theme.spacing.sm} ${theme.spacing.twoXS} ${theme.colors.redTextColor};
-}
-100% {
-  box-shadow: 0 0 ${theme.spacing.twoXS} ${theme.colors.redTextColor};
-}`
-
-export const StyledRecordingIndicator = styled.div(({ theme }) => ({
-  position: "absolute",
-  bottom: theme.spacing.lg,
-  right: theme.spacing.sm,
-  width: theme.spacing.sm,
-  height: theme.spacing.sm,
-  backgroundColor: theme.colors.redTextColor,
-  borderRadius: theme.radii.full,
-  boxShadow: `0 0 ${theme.spacing.twoXS} ${theme.colors.redTextColor}`,
-  animation: `${recordingIndicatorPulse(theme)} 2s linear infinite`,
-}))
 
 export const StyledMenuDivider = styled.div(({ theme }) => ({
   borderTop: `${theme.sizes.borderWidth} solid ${theme.colors.borderColor}`,
@@ -79,54 +53,46 @@ export const StyledMainMenuContainer = styled.span({
   lineHeight: "initial",
 })
 
-interface StyledMenuItemRowProps {
-  isRecording?: boolean
-}
-
 /**
  * Menu item button with hover highlight.
  */
-export const StyledMenuItemRow = styled.button<StyledMenuItemRowProps>(
-  ({ theme, isRecording }) => ({
-    display: "flex",
-    alignItems: "center",
-    padding: `${theme.spacing.threeXS} ${theme.spacing.sm}`,
-    border: "none",
-    borderRadius: theme.radii.default,
+export const StyledMenuItemRow = styled.button(({ theme }) => ({
+  display: "flex",
+  alignItems: "center",
+  padding: `${theme.spacing.threeXS} ${theme.spacing.sm}`,
+  border: "none",
+  borderRadius: theme.radii.default,
+  backgroundColor: theme.colors.transparent,
+  cursor: "pointer",
+  fontSize: theme.fontSizes.sm,
+  // Need to explicitly set unit to rem to get 24px line height
+  lineHeight: `${theme.lineHeights.small}rem`,
+  textAlign: "left",
+  color: theme.colors.bodyText,
+  fontWeight: theme.fontWeights.normal,
+  transition: "background-color 100ms ease",
+
+  "&:hover, &:focus-visible": {
+    backgroundColor: theme.colors.darkenedBgMix15,
+  },
+
+  "&:focus": {
+    outline: "none",
+  },
+
+  "&:focus-visible": {
+    boxShadow: theme.shadows.focusRingMuted,
+  },
+
+  '&[aria-disabled="true"]': {
+    color: theme.colors.fadedText60,
+    cursor: "not-allowed",
+  },
+
+  '&[aria-disabled="true"]:hover': {
     backgroundColor: theme.colors.transparent,
-    cursor: "pointer",
-    fontSize: theme.fontSizes.sm,
-    // Need to explicitly set unit to rem to get 24px line height
-    lineHeight: `${theme.lineHeights.small}rem`,
-    textAlign: "left",
-    color: isRecording ? theme.colors.redTextColor : theme.colors.bodyText,
-    fontWeight: isRecording
-      ? theme.fontWeights.bold
-      : theme.fontWeights.normal,
-    transition: "background-color 100ms ease",
-
-    "&:hover, &:focus-visible": {
-      backgroundColor: theme.colors.darkenedBgMix15,
-    },
-
-    "&:focus": {
-      outline: "none",
-    },
-
-    "&:focus-visible": {
-      boxShadow: theme.shadows.focusRingMuted,
-    },
-
-    '&[aria-disabled="true"]': {
-      color: theme.colors.fadedText60,
-      cursor: "not-allowed",
-    },
-
-    '&[aria-disabled="true"]:hover': {
-      backgroundColor: theme.colors.transparent,
-    },
-  })
-)
+  },
+}))
 
 /**
  * Container for menu item content (label + shortcut).

@@ -3453,7 +3453,6 @@ __metadata:
     "@emotion-icons/material-rounded": "npm:^3.14.0"
     "@emotion-icons/open-iconic": "npm:^3.14.0"
     "@emotion/react": "npm:^11.13.5"
-    "@emotion/serialize": "npm:^1.1.3"
     "@emotion/styled": "npm:^11.14.1"
     "@floating-ui/react": "npm:^0.27.20"
     "@streamlit/connection": "workspace:^"
