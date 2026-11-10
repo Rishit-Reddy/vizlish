@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any, cast
 
-import yaml
+import yaml  # type: ignore[import-untyped]
 
 from streamlit.errors import StreamlitAPIException
 from vizlish._page.build import build, spec_error

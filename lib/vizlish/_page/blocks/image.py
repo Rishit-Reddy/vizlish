@@ -14,9 +14,11 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    type: Literal["image"]
+    """A picture per label, from a path pattern."""
+
+    type: Literal["image"]  # selects this block type
     path: str  # relative to the study folder; `{id}` stands for the label id
-    caption: str | None = None
+    caption: str | None = None  # text shown under the picture
 
 
 def check(block: Model, ctx: Context, path: str, errors: list[str]) -> None:

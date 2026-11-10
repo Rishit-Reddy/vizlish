@@ -13,9 +13,11 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    type: Literal["rows"]
-    source: str
-    columns: tuple[str, ...]
+    """Columns of a table row, shown as label and value rows."""
+
+    type: Literal["rows"]  # selects this block type
+    source: str  # a table source
+    columns: tuple[str, ...]  # the columns to show, in order
 
 
 def check(block: Model, ctx: Context, path: str, errors: list[str]) -> None:

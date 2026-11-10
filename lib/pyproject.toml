@@ -161,7 +161,13 @@ exclude = ["tests", "tests.*"]
 
 # PEP 561: https://mypy.readthedocs.io/en/stable/installed_packages.html
 [tool.setuptools.package-data]
-vizlish = ["py.typed", "pyproject.toml", "viewer_dist/*"]
+vizlish = [
+    "py.typed",
+    "pyproject.toml",
+    "viewer_dist/*",
+    "_page/*.md",
+    "_docs/**/*",
+]
 streamlit = [
     "py.typed",
     # Published skill trees only. Other files under .agents are repo-local

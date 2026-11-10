@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import subprocess
 import sys
@@ -501,10 +502,41 @@ class CliTest(unittest.TestCase):
             assert args[1] == "--version"
 
     def test_docs_command(self):
-        """Tests the docs command without an argument opens the browser"""
-        with patch("streamlit.cli_util.open_browser") as mock_open_browser:
-            self.runner.invoke(cli, ["docs"])
-            mock_open_browser.assert_called_once_with("https://docs.streamlit.io")
+        """Tests the docs command without an argument runs the docs app"""
+        from vizlish import _docs
+
+        with patch("streamlit.web.cli._main_run") as mock_main_run:
+            result = self.runner.invoke(cli, ["docs"])
+
+        assert result.exit_code == 0
+        mock_main_run.assert_called_once()
+        script = mock_main_run.call_args[0][0]
+        assert script == os.path.join(os.path.dirname(_docs.__file__), "app.py")
+
+    def test_docs_command_passes_flag_options(self):
+        """Tests the docs app takes the same config flags as run"""
+        with patch("streamlit.web.cli._main_run") as mock_main_run:
+            self.runner.invoke(cli, ["docs", "--server.port=8502"])
+
+        assert mock_main_run.call_args[1]["flag_options"]["server_port"] == 8502
+
+    def test_docs_schema_prints_json_schema(self):
+        """Tests docs --schema prints the study.yaml JSON Schema and runs nothing"""
+        with patch("streamlit.web.cli._main_run") as mock_main_run:
+            result = self.runner.invoke(cli, ["docs", "--schema"])
+
+        assert result.exit_code == 0
+        schema = json.loads(result.output)
+        assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+        mock_main_run.assert_not_called()
+
+    def test_docs_with_command_does_not_run_app(self):
+        """Tests looking up a command still only prints its docstring"""
+        with patch("streamlit.web.cli._main_run") as mock_main_run:
+            result = self.runner.invoke(cli, ["docs", "st.number_input"])
+
+        assert result.exit_code == 0
+        mock_main_run.assert_not_called()
 
     @parameterized.expand(
         [

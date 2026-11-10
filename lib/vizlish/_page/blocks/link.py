@@ -13,10 +13,12 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    type: Literal["link"]
-    source: str
-    column: str
-    text: str
+    """A link whose address comes from a table column."""
+
+    type: Literal["link"]  # selects this block type
+    source: str  # a table source
+    column: str  # the column holding the web address
+    text: str  # the words the link shows
 
 
 def check(block: Model, ctx: Context, path: str, errors: list[str]) -> None:

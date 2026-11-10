@@ -20,14 +20,18 @@ _PLACEHOLDER = "Pick one"
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    type: Literal["viewer"]
+    """A 3D volume viewer, optionally with a label picker and contents shown per label."""
+
+    type: Literal["viewer"]  # selects this view type
     image: str  # a volume source
     labels: str | None = None  # a labels source
     picker: bool = False  # a selectbox of label names, in step with the viewer
     picker_label: str = "Region"  # the selectbox title, e.g. "Organ"
-    window: tuple[float, ...] | None = None
-    height: int = 620
-    contents: tuple[Block, ...] = ()
+    window: tuple[float, ...] | None = (
+        None  # two numbers, [lower, upper], for the display intensity range
+    )
+    height: int = 620  # the viewer's height in pixels
+    contents: tuple[Block, ...] = ()  # what to show for the selected label, in order
 
     def __post_init__(self) -> None:
         if self.window is not None and len(self.window) != 2:
@@ -40,7 +44,9 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
     labels = ctx.sources.get(view.labels) if view.labels else None
     if view.labels and not isinstance(labels, LabelsSource):
         errors.append(f"{path}.labels: {view.labels!r} is not a labels source")
-    elif (view.picker or view.contents) and not (labels and labels.names):
+    elif (view.picker or view.contents) and not (
+        isinstance(labels, LabelsSource) and labels.names
+    ):
         errors.append(f"{path}: picker and contents need `labels` with a `names` table")
     for i, block in enumerate(view.contents):
         BLOCKS[block.type].check(block, ctx, f"{path}.contents[{i}]", errors)
@@ -89,7 +95,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
         label = label if label in names else None  # the background selects nothing
         st.session_state[chosen] = label
         if view.picker:
-            st.session_state[pick] = names.get(label)
+            st.session_state[pick] = names.get(label) if label is not None else None
 
     if view.picker:
 

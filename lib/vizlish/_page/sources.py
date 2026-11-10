@@ -11,26 +11,28 @@ from typing import Literal
 class VolumeSource:
     """A NIfTI volume (``.nii`` or ``.nii.gz``)."""
 
-    kind: Literal["volume"]
-    path: str
+    kind: Literal["volume"]  # selects this source kind
+    path: str  # the file, relative to the study folder
 
 
 @dataclasses.dataclass(frozen=True)
 class LabelsSource:
     """A label volume; ``names`` is a table with columns ``id`` and ``name``."""
 
-    kind: Literal["labels"]
-    path: str
-    names: str | None = None
+    kind: Literal["labels"]  # selects this source kind
+    path: str  # the label volume, relative to the study folder
+    names: str | None = (
+        None  # a table with columns `id` and `name`, relative to the study folder
+    )
 
 
 @dataclasses.dataclass(frozen=True)
 class TableSource:
     """A text table whose ``key`` column holds the label id."""
 
-    kind: Literal["table"]
-    path: str
-    key: str = "id"
+    kind: Literal["table"]  # selects this source kind
+    path: str  # the table (tab, comma or semicolon separated), relative to the study folder
+    key: str = "id"  # the column holding the label id
 
 
 Source = VolumeSource | LabelsSource | TableSource

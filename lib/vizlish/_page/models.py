@@ -31,9 +31,9 @@ def _check_doi(doi: str | None) -> None:
 class Author:
     """One author; ``authors: ["Name"]`` is shorthand for ``{name: "Name"}``."""
 
-    name: str
-    affiliation: str | None = None
-    orcid: str | None = None
+    name: str  # full name as it should be cited
+    affiliation: str | None = None  # institution, shown after the name
+    orcid: str | None = None  # ORCID iD like 0000-0002-1825-0097; becomes a link
 
     shorthand: ClassVar[str] = "name"
 
@@ -50,9 +50,9 @@ class Author:
 class Paper:
     """The paper the page belongs to; ``paper: "Title"`` is shorthand for its title."""
 
-    title: str
-    doi: str | None = None
-    url: str | None = None
+    title: str  # the paper's title
+    doi: str | None = None  # the paper's DOI, like 10.1234/abcd; becomes a link
+    url: str | None = None  # a web address, for a paper without a DOI
 
     shorthand: ClassVar[str] = "title"
 
@@ -69,14 +69,14 @@ class Credits:
     """Who made the study, how to cite it and the terms of reuse; shown in one drawer."""
 
     label: str | None = None  # the drawer's name; "Cite & reuse" when not given
-    authors: tuple[Author, ...] = ()
-    cite_as: str | None = None
+    authors: tuple[Author, ...] = ()  # who made the study, in the order to cite them
+    cite_as: str | None = None  # the citation text readers can copy
     doi: str | None = None  # of this page or result; the paper's DOI goes in `paper`
-    paper: Paper | None = None
-    license: str | None = None
-    data_terms: str | None = None
-    data_release: str | None = None
-    page_version: str | None = None
+    paper: Paper | None = None  # the paper this page belongs to
+    license: str | None = None  # licence of the page and results, like CC-BY-4.0
+    data_terms: str | None = None  # terms for using the data, in a sentence
+    data_release: str | None = None  # the data release or version the page shows
+    page_version: str | None = None  # the version of this page
 
     # The British spelling is accepted for `license`.
     aliases: ClassVar[dict[str, str]] = {"licence": "license"}
@@ -91,8 +91,8 @@ class Credits:
 class Title:
     """The page title; ``title: "Name"`` is shorthand for ``title: {text: "Name"}``."""
 
-    text: str
-    icon: str | None = None
+    text: str  # the heading, also the browser tab's title
+    icon: str | None = None  # one emoji for the browser tab
 
     shorthand: ClassVar[str] = "text"
 
@@ -105,10 +105,10 @@ class Title:
 class Page:
     """Everything about the page itself: heading, summary and credits."""
 
-    title: Title
-    subtitle: str | None = None
-    summary: str | None = None
-    credits: Credits | None = None
+    title: Title  # the heading
+    subtitle: str | None = None  # a short line under the heading
+    summary: str | None = None  # one sentence, at most 200 characters
+    credits: Credits | None = None  # authors, citation and terms of reuse
 
     def __post_init__(self) -> None:
         if self.summary is not None and len(self.summary) > _SUMMARY_MAX:
@@ -122,9 +122,13 @@ class Page:
 class Spec:
     """A whole ``study.yaml``."""
 
-    vizlish: int
-    page: Page
-    sources: dict[str, Source] = dataclasses.field(default_factory=dict)
-    views: dict[str, View] = dataclasses.field(default_factory=dict)
+    vizlish: int  # the format version; always 1
+    page: Page  # about the page: title, summary and credits
+    sources: dict[str, Source] = dataclasses.field(
+        default_factory=dict
+    )  # the study's files, each under a name you choose
+    views: dict[str, View] = dataclasses.field(
+        default_factory=dict
+    )  # what is shown, top to bottom; names are lowercase letters, digits, _
     # The folder of the study.yaml, set by the loader; it is not a YAML key.
     root: Path = dataclasses.field(default_factory=Path, init=False, compare=False)
