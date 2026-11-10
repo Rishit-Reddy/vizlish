@@ -1,8 +1,10 @@
 """Turn parsed YAML into the dataclass models, and report problems readably.
 
 This module knows nothing about pages: it works on any frozen dataclass whose
-fields are text, whole numbers, ``Literal`` choices, tuples, ``X | None`` or other
-such dataclasses. It reports every problem at once, each with the path to the key
+fields are text, numbers, booleans, ``Literal`` choices, tuples, ``dict[str, X]``,
+``X | None`` or other such dataclasses. A union of dataclasses is a tagged union:
+each member has a ``type`` (or ``kind``) field typed ``Literal["name"]`` and that
+key picks the member. It reports every problem at once, each with the path to the key
 ("page.title.txt: unknown key; did you mean 'text'?"), so a researcher can fix a
 file without reading a traceback.
 """
@@ -28,15 +30,24 @@ def build(tp: Any, value: Any, path: str, errors: list[str]) -> Any:
     Returns ``None`` for a part that has problems; callers must check ``errors``.
     """
     origin = get_origin(tp)
-    if origin in {typing.Union, types.UnionType}:  # only ``X | None`` is used
-        inner = next(a for a in get_args(tp) if a is not type(None))
-        return None if value is None else build(inner, value, path, errors)
+    if origin in {typing.Union, types.UnionType}:
+        members = [a for a in get_args(tp) if a is not type(None)]
+        if value is None and len(members) < len(get_args(tp)):
+            return None
+        if len(members) == 1:
+            return build(members[0], value, path, errors)
+        return _build_tagged(members, value, path, errors)
     if origin is Literal:
         if value in get_args(tp):
             return value
-        options = ", ".join(repr(o) for o in get_args(tp))
-        errors.append(f"{path}: {value!r} is not allowed; use one of {options}")
+        errors.append(_not_allowed(path, value, get_args(tp)))
         return None
+    if origin is dict:  # dict[str, X]
+        if not isinstance(value, dict):
+            errors.append(f"{path}: expected a mapping, got {value!r}")
+            return None
+        item = get_args(tp)[1]
+        return {k: build(item, v, _join(path, k), errors) for k, v in value.items()}
     if origin is tuple:  # tuple[X, ...]
         if not isinstance(value, list):
             errors.append(f"{path}: expected a list, got {value!r}")
@@ -57,9 +68,46 @@ def build(tp: Any, value: Any, path: str, errors: list[str]) -> Any:
             return value
         errors.append(f"{path}: expected a whole number, got {value!r}")
         return None
+    if tp is float:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+        errors.append(f"{path}: expected a number, got {value!r}")
+        return None
+    if tp is bool:
+        if isinstance(value, bool):
+            return value
+        errors.append(f"{path}: expected true or false, got {value!r}")
+        return None
     if dataclasses.is_dataclass(tp):
         return _build_model(tp, value, path, errors)
     raise TypeError(f"the spec models use an unsupported type: {tp!r}")  # a bug here
+
+
+def _not_allowed(path: str, value: Any, options: tuple[Any, ...]) -> str:
+    listed = ", ".join(repr(o) for o in options)
+    near = difflib.get_close_matches(str(value), [str(o) for o in options], n=1)
+    hint = f"; did you mean {near[0]!r}?" if near else ""
+    return f"{path}: {value!r} is not allowed; use one of {listed}{hint}"
+
+
+def _build_tagged(members: list[Any], value: Any, path: str, errors: list[str]) -> Any:
+    names = [{f.name for f in dataclasses.fields(m)} for m in members]
+    tag = next((t for t in ("type", "kind") if all(t in n for n in names)), None)
+    if tag is None:
+        raise TypeError(f"the members of {members!r} share no type/kind field")  # a bug
+    if not isinstance(value, dict):
+        errors.append(f"{path}: expected a mapping of options, got {value!r}")
+        return None
+    by_tag = {get_args(typing.get_type_hints(m)[tag])[0]: m for m in members}
+    got = value.get(tag)
+    if tag not in value:
+        options = ", ".join(repr(o) for o in by_tag)
+        errors.append(f"{_join(path, tag)}: required but missing; use one of {options}")
+        return None
+    if not isinstance(got, str) or got not in by_tag:
+        errors.append(_not_allowed(_join(path, tag), got, tuple(by_tag)))
+        return None
+    return _build_model(by_tag[got], value, path, errors)
 
 
 def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
@@ -76,7 +124,7 @@ def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
             return None
     value = {aliases.get(key, key): v for key, v in value.items()}
     hints = typing.get_type_hints(cls)
-    fields = {f.name: f for f in dataclasses.fields(cls)}
+    fields = {f.name: f for f in dataclasses.fields(cls) if f.init}
     before = len(errors)
     typos = set()  # required keys that a misspelt key was probably meant to be
     for key in value:
@@ -93,7 +141,11 @@ def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
     for name, field in fields.items():
         if name in value:
             kwargs[name] = build(hints[name], value[name], _join(path, name), errors)
-        elif field.default is dataclasses.MISSING and name not in typos:
+        elif (
+            field.default is dataclasses.MISSING
+            and field.default_factory is dataclasses.MISSING
+            and name not in typos
+        ):
             options = (
                 f"; use one of {', '.join(repr(o) for o in get_args(hints[name]))}"
                 if get_origin(hints[name]) is Literal

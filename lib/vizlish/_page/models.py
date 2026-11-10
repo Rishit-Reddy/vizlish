@@ -10,7 +10,11 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from pathlib import Path
 from typing import ClassVar
+
+from vizlish._page.sources import Source  # noqa: TC001
+from vizlish._page.views import View  # noqa: TC001
 
 VERSION = 1
 
@@ -120,3 +124,7 @@ class Spec:
 
     vizlish: int
     page: Page
+    sources: dict[str, Source] = dataclasses.field(default_factory=dict)
+    views: tuple[View, ...] = ()
+    # The folder of the study.yaml, set by the loader; it is not a YAML key.
+    root: Path = dataclasses.field(default_factory=Path, init=False, compare=False)

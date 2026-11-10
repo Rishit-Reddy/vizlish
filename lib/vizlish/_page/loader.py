@@ -4,27 +4,42 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
 from streamlit.errors import StreamlitAPIException
 from vizlish._page.build import build, spec_error
+from vizlish._page.context import Context
 from vizlish._page.models import VERSION, Spec
+from vizlish._page.sources import check_sources
+from vizlish._page.views import REGISTRY
 
 # Keys of later versions of the spec. Naming them explains the error better than
 # "unknown key".
-_PLANNED = ("sources", "signals", "views", "layout", "governance")
+_PLANNED = ("signals", "layout", "governance")
 
 
-def parse(data: Any, name: str = "the page spec") -> Spec:
-    """Check parsed YAML and return it as a ``Spec``; raise one error listing every problem."""
+def _check_data(spec: Spec, errors: list[str]) -> None:
+    """Check that the files the spec names exist and that its references fit."""
+    check_sources(spec.sources, spec.root, errors)
+    ctx = Context(spec.root, spec.sources)
+    for i, view in enumerate(spec.views):
+        REGISTRY[view.type].check(view, ctx, f"views[{i}]", errors)
+
+
+def parse(data: Any, name: str = "the page spec", root: Path | None = None) -> Spec:
+    """Check parsed YAML and return it as a ``Spec``; raise one error listing every problem.
+
+    ``root`` is the folder the spec's file paths are relative to (default: the
+    current folder).
+    """
     errors: list[str] = []
     if not isinstance(data, dict):
         raise spec_error(name, ["the file must be a mapping with `vizlish` and `page`"])
     data = dict(data)
     errors.extend(
-        f"{key}: not supported yet; this version reads only `vizlish` and `page`"
+        f"{key}: not supported yet; this version reads only `vizlish`, `page`, `sources` and `views`"
         for key in _PLANNED
         if data.pop(key, None) is not None
     )
@@ -34,9 +49,13 @@ def parse(data: Any, name: str = "the page spec") -> Spec:
             f"vizlish: this page says version {version!r}; this Vizlish reads version {VERSION}"
         )
     spec = build(Spec, data, "", errors)
+    if not errors:
+        # the frozen spec gets its folder once, here, as it is not a YAML key
+        object.__setattr__(spec, "root", (root or Path.cwd()).resolve())  # noqa: PLC2801
+        _check_data(spec, errors)
     if errors:
         raise spec_error(name, errors)
-    return spec  # no errors means the build succeeded
+    return cast("Spec", spec)
 
 
 def load(path: str | os.PathLike[str]) -> Spec:
@@ -77,4 +96,4 @@ def load(path: str | os.PathLike[str]) -> Spec:
             f"{file.name} is not valid YAML{where}: {problem}",
             error_id="page-spec-bad-yaml",
         ) from exc
-    return parse(data, file.name)
+    return parse(data, file.name, file.parent)

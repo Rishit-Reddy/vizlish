@@ -1,0 +1,31 @@
+"""Popup block: columns of a table row, shown as the popup's label/value rows."""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import TYPE_CHECKING, Any, Literal
+
+from vizlish._page.sources import TableSource
+
+if TYPE_CHECKING:
+    from vizlish._page.context import Context
+
+
+@dataclasses.dataclass(frozen=True)
+class Model:
+    type: Literal["rows"]
+    source: str
+    columns: tuple[str, ...]
+
+
+def check(block: Model, ctx: Context, path: str, errors: list[str]) -> None:
+    if not isinstance(ctx.sources.get(block.source), TableSource):
+        errors.append(f"{path}.source: {block.source!r} is not a table source")
+
+
+def to_detail(block: Model, label_id: int, ctx: Context) -> dict[str, Any] | None:
+    """``{"rows": [[column, value], ...]}``, or ``None`` when the label has no row."""
+    row = ctx.table(block.source).get(label_id)
+    if row is None:
+        return None
+    return {"rows": [[c, row[c]] for c in block.columns if c in row]}
