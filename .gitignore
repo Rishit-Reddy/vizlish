@@ -147,3 +147,12 @@ python_cache_key.md5
 # examples/gwas: synthetic data written by make_fake_data.py
 examples/gwas/Volumes/
 examples/gwas/Organwise_Data/
+# examples/t2d_organ and t2d_voxel: CT data and results written by make_study_data.py
+examples/t2d_organ/Volumes/
+examples/t2d_organ/Organwise_Data/
+examples/t2d_voxel/Volumes/
+examples/t2d_voxel/Maps/
+examples/t2d_voxel/Colour_maps/
+
+#development files
+dev.py
