@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -17,9 +18,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _DIST = Path(__file__).parent / "viewer_dist"
-# Hover details are written here in buckets of labels the browser fetches on hover.
-_HOVER_DIR = Path(tempfile.gettempdir()) / "vizlish-hover"
 _BUCKET_SIZE = 256
+
+
+@functools.cache
+def _hover_dir() -> Path:
+    """Folder for this server's hover buckets, created on first use.
+
+    A fresh ``mkdtemp`` folder per process is readable and writable only by the
+    server's user, so on a shared machine nobody else can plant a bucket file
+    under a name the viewer will serve.
+    """
+    return Path(tempfile.mkdtemp(prefix="vizlish-hover-"))
 
 
 def _url(source: str | os.PathLike[str]) -> str:
@@ -219,17 +229,21 @@ def _hover_buckets(
     buckets: dict[int, dict[str, Any]] = {}
     for key, info in checked.items():
         buckets.setdefault(int(key) // _BUCKET_SIZE, {})[key] = info
-    _HOVER_DIR.mkdir(parents=True, exist_ok=True)
+    folder = _hover_dir()
     urls = {}
     for bucket, entries in buckets.items():
         text = json.dumps(entries, separators=(",", ":"), sort_keys=True)
         name = hashlib.sha256(text.encode()).hexdigest()[:32]
-        path = _HOVER_DIR / f"{name}.json"
+        path = folder / f"{name}.json"
         if not path.is_file():
-            # Write then rename, so another session never reads a partial file.
-            partial = path.with_suffix(f".{os.getpid()}.partial")
-            partial.write_text(text, encoding="utf-8")
-            partial.replace(path)
+            # Write a temporary file of its own, then rename it: sessions share the
+            # process, so two may write the same bucket at once, and neither may
+            # read a partial file.
+            with tempfile.NamedTemporaryFile(
+                "w", dir=folder, suffix=".partial", delete=False, encoding="utf-8"
+            ) as partial:
+                partial.write(text)
+            Path(partial.name).replace(path)
         urls[str(bucket)] = _url(path)
     return {"bucket_size": _BUCKET_SIZE, "urls": urls}
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import stat
+import threading
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -122,7 +124,9 @@ def mounted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
     dist.mkdir()
     (dist / "viewer-test.js").write_text("")
     monkeypatch.setattr(_viewer, "_DIST", dist)
-    monkeypatch.setattr(_viewer, "_HOVER_DIR", tmp_path / "hover")
+    hover_dir = tmp_path / "hover"
+    hover_dir.mkdir()
+    monkeypatch.setattr(_viewer, "_hover_dir", lambda: hover_dir)
     calls: dict[str, Any] = {}
 
     def component(*_args: Any, **_kwargs: Any) -> Any:
@@ -209,6 +213,42 @@ def test_viewer_reuses_hover_urls_until_the_details_change(
     # Only the bucket that changed gets a new file.
     assert changed["0"] != first["0"]
     assert changed["1"] == first["1"]
+
+
+def test_hover_buckets_survive_sessions_writing_the_same_bucket_at_once(
+    mounted: dict[str, Any], tmp_path: Path, client: TestClient
+) -> None:
+    """Sessions share one process; concurrent writes of one bucket must not fail."""
+    details = {5: {"name": "Liver"}}
+    start = threading.Barrier(8)
+    results: list[dict[str, Any] | None] = []
+    errors: list[BaseException] = []
+
+    def write() -> None:
+        start.wait()
+        try:
+            results.append(_viewer._hover_buckets(details))
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert len({r["urls"]["0"] for r in results if r}) == 1
+    assert _fetch_hover(client, results[0] or {}) == {"5": details[5]}
+    # No temporary file is left behind.
+    assert [p.suffix for p in (tmp_path / "hover").iterdir()] == [".json"]
+
+
+def test_hover_dir_is_private_to_the_server_user() -> None:
+    """Other users on a shared machine cannot plant a bucket file in it."""
+    folder = _viewer._hover_dir()
+    assert folder.is_dir()
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+    assert _viewer._hover_dir() == folder
 
 
 def test_viewer_without_details_sends_no_hover(
