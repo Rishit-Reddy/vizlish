@@ -26,7 +26,7 @@ study.yaml ─load─▶ typed models ─check─▶ files and references OK ─
 All problems are reported at once, with their YAML path and a "did you mean":
 `views.scan.type: 'veiwer' is not allowed; use one of 'viewer'; did you mean 'viewer'?`
 
-## The three parts of a study.yaml
+## The parts of a study.yaml
 
 ```yaml
 vizlish: 1
@@ -39,7 +39,7 @@ sources:                    # 2. the study's files, each given a name and a kind
             names: Organwise_Data/Organ_Mask_Names.txt}
   mvmr:    {kind: table, path: Organwise_Data/MVMR_T2D.txt, key: id}
 
-views:                      # 3. what is shown, by name, top to bottom
+views:                      # 3. what is shown, by name
   scan:
     type: viewer
     image: anatomy
@@ -48,7 +48,13 @@ views:                      # 3. what is shown, by name, top to bottom
     contents:               # what we know about each organ
       - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg"}
       - {type: rows, source: mvmr, columns: [MR, p]}
+  plain: {type: viewer, image: anatomy}
+
+layout:                     # 4. optional: where the views go, row by row
+  - {columns: [scan, plain], widths: [2, 1]}
 ```
+
+Without `layout:` the views are stacked top to bottom in the order written.
 
 ## How the pieces link
 
@@ -87,6 +93,7 @@ views:                      # 3. what is shown, by name, top to bottom
 | YAML first, Python hook later (`@vz.view` / `@vz.source` by name) | Researchers write the page alone; one source of truth |
 | Server-hosted pages | Big scans stay on the lab's server; static export later |
 | Views are named | So a layout and a panel can refer to them |
+| `layout:` is optional, at most 4 columns a row, cells stack at most one level | Small pages stay small; deeper grids are unreadable on a laptop |
 | `contents`, not `popup` | The same blocks show in the hover popup and the click panel |
 | Hover shows only the name (default, work item C) | Dense CTs: know what you point at, click for details |
 | Join by label id | Matches the lab's files (`..._XX.jpg`, id columns) |
@@ -95,11 +102,10 @@ views:                      # 3. what is shown, by name, top to bottom
 
 ## Roadmap
 
-Built on this foundation, independently (details in [EXTENDING.md](EXTENDING.md)):
+Built (A. layout grid, `layout:`): rows, columns, widths and stacks. Next, built on this foundation, independently (details in [EXTENDING.md](EXTENDING.md)):
 
 | Item | Adds |
 |---|---|
-| A. Layout grid | `layout:` rows and columns, widths, stacking, overflow errors |
 | B. Contents panel | `type: panel, of: scan`, the clicked organ's contents beside or under the viewer |
 | C. Hover and click modes | `hover: name \| contents \| none`, `click: popup \| panel \| none` |
 | D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
