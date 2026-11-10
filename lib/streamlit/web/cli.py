@@ -254,30 +254,59 @@ def _format_command_docs(display_name: str, obj: Any) -> str:
 
 
 @main.command("docs")
+@click.option(
+    "--schema",
+    "show_schema",
+    is_flag=True,
+    help="Print the JSON Schema of study.yaml and exit.",
+)
 @click.argument("command", required=False)
-def main_docs(command: str | None = None) -> None:
-    r"""Look up a Streamlit command, or open the docs in your browser.
+@configurator_options
+def main_docs(
+    command: str | None = None, show_schema: bool = False, **kwargs: Any
+) -> None:
+    r"""Open the study.yaml documentation, or look up a Streamlit command.
 
-    If COMMAND is omitted, the documentation website is opened in your browser.
+    If COMMAND is omitted, the study.yaml documentation app is started and
+    opened in your browser. It holds the guide, a generated reference of every
+    key, a live example and the notes on extending Vizlish. Options such as
+    ``--server.port`` work as they do for ``run``.
 
     If COMMAND is provided, the signature and docstring of the matching public
     Streamlit command are printed. COMMAND can be written with or without the
     ``st.`` (or ``streamlit.``) prefix, and can reference namespace members
     such as ``st.column_config.NumberColumn``.
 
+    With ``--schema``, the JSON Schema of study.yaml is printed to stdout.
+
     \b
     Examples:
-        $ streamlit docs                              # Open docs in browser
-        $ streamlit docs st.number_input
-        $ streamlit docs number_input
-        $ streamlit docs streamlit.number_input
-        $ streamlit docs st.column_config.NumberColumn
+        $ vizlish docs                                # Start the study.yaml docs
+        $ vizlish docs --schema > study.schema.json
+        $ vizlish docs st.number_input
+        $ vizlish docs number_input
+        $ vizlish docs streamlit.number_input
+        $ vizlish docs st.column_config.NumberColumn
     """
-    if command is None:
-        click.echo("Showing help page in browser...")
-        from streamlit import cli_util
+    if show_schema:
+        import json
 
-        cli_util.open_browser("https://docs.streamlit.io")
+        from vizlish._docs import schema as schema_module
+
+        click.echo(json.dumps(schema_module.schema(), indent=2))
+        return
+
+    if command is None:
+        from vizlish import _docs
+
+        # The docs app ships prebuilt, so it never needs the frontend dev server
+        # that development mode (the default in a source checkout) points to.
+        if kwargs.get("global_developmentMode") is None:
+            kwargs["global_developmentMode"] = False
+        # The app is a script, so it is run, not imported.
+        _main_run(
+            os.path.join(os.path.dirname(_docs.__file__), "app.py"), flag_options=kwargs
+        )
         return
 
     resolved = _resolve_streamlit_command(command)

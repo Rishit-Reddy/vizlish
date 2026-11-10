@@ -1,0 +1,30 @@
+vizlish: 1
+page:
+  title: {text: Organ volume GWAS, icon: "🧬"}
+  subtitle: Synthetic example in the lab's folder layout, made-up numbers
+  summary: Hover or pick an organ to see its Manhattan plot, Mendelian randomisation result and a link to the full GWAS data.
+  credits:
+    authors: [Ada Example]
+    license: CC-BY-4.0
+    data_terms: Synthetic data, no restrictions
+
+sources:
+  anatomy: {kind: volume, path: Volumes/Template1_MRI_Water.nii.gz}
+  organs:
+    kind: labels
+    path: Volumes/Template1_MRI_Organ_Mask.nii.gz
+    names: Organwise_Data/Organ_Mask_Names.txt
+  links: {kind: table, path: Organwise_Data/GWAS_links.txt, key: id}
+  mvmr: {kind: table, path: Organwise_Data/MVMR_T2D.txt, key: id}
+
+views:
+  scan:
+    type: viewer
+    image: anatomy
+    labels: organs
+    picker: true
+    picker_label: Organ
+    contents:
+      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg", caption: Manhattan plot}
+      - {type: image, path: "Organwise_Data/MendRand_Forest_plot_{id}.jpg", caption: Mendelian randomisation}
+      - {type: rows, source: mvmr, columns: [MR, p]}

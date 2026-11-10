@@ -52,11 +52,6 @@ def _label(value: int | str, labels: dict[int, str]) -> int:
 
 # What a hover popup may hold, and which keys each part accepts.
 _DETAIL_KEYS = {"name", "rows", "blocks"}
-_BLOCK_KEYS = {
-    "text": {"type", "text", "tone"},
-    "scatter": {"type", "points", "x_range", "y_range", "threshold"},
-    "line": {"type", "points", "x_range", "y_range"},
-}
 _MAX_POINTS = 5000  # per block: the popup data is sent to the browser on every run
 
 
@@ -71,25 +66,15 @@ def _is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _check_block(label: object, block: Any) -> None:
-    if not isinstance(block, dict) or block.get("type") not in _BLOCK_KEYS:
-        raise _bad_details(
-            label,
-            f"each block needs a type, one of {sorted(_BLOCK_KEYS)}; got {block!r}",
-        )
+def _check_text(label: object, block: dict[str, Any]) -> None:
+    if not isinstance(block.get("text"), str):
+        raise _bad_details(label, "a 'text' block needs a string 'text'")
+    if block.get("tone") not in {None, "note"}:
+        raise _bad_details(label, "'tone' can only be 'note' (highlighted)")
+
+
+def _check_plot(label: object, block: dict[str, Any]) -> None:
     kind = block["type"]
-    extra = set(block) - _BLOCK_KEYS[kind]
-    if extra:
-        raise _bad_details(
-            label,
-            f"a {kind!r} block has no {sorted(extra)}; allowed: {sorted(_BLOCK_KEYS[kind])}",
-        )
-    if kind == "text":
-        if not isinstance(block.get("text"), str):
-            raise _bad_details(label, "a 'text' block needs a string 'text'")
-        if block.get("tone") not in {None, "note"}:
-            raise _bad_details(label, "'tone' can only be 'note' (highlighted)")
-        return
     points = block.get("points")
     lengths = (2, 3) if kind == "scatter" else (2,)
     if (
@@ -119,6 +104,65 @@ def _check_block(label: object, block: Any) -> None:
             raise _bad_details(label, f"{name!r} must be [low, high] with low < high")
     if block.get("threshold") is not None and not _is_number(block["threshold"]):
         raise _bad_details(label, "'threshold' must be a number")
+
+
+def _is_url(value: object) -> bool:
+    """http(s) URLs and same-origin paths ("/...") only; no javascript: or data:."""
+    return isinstance(value, str) and (
+        value.startswith(("http://", "https://"))
+        or (value.startswith("/") and not value.startswith("//"))
+    )
+
+
+def _check_image(label: object, block: dict[str, Any]) -> None:
+    if not _is_url(block.get("src")):
+        raise _bad_details(
+            label,
+            "an 'image' block needs 'src' as an http(s) URL or a path starting with '/'",
+        )
+    if block.get("caption") is not None and not isinstance(block["caption"], str):
+        raise _bad_details(label, "'caption' must be a string")
+
+
+def _check_link(label: object, block: dict[str, Any]) -> None:
+    if not _is_url(block.get("href")):
+        raise _bad_details(
+            label,
+            "a 'link' block needs 'href' as an http(s) URL or a path starting with '/'",
+        )
+    text = block.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise _bad_details(label, "a 'link' block needs a non-empty string 'text'")
+
+
+# One entry per popup block type: the keys it accepts and its checker. A new
+# block type is one entry here plus one file in viewer/src/blocks/.
+_BLOCKS: dict[str, tuple[set[str], Callable[[object, dict[str, Any]], None]]] = {
+    "text": ({"type", "text", "tone"}, _check_text),
+    "scatter": (
+        {"type", "points", "x_range", "y_range", "threshold"},
+        _check_plot,
+    ),
+    "line": ({"type", "points", "x_range", "y_range"}, _check_plot),
+    "image": ({"type", "src", "caption"}, _check_image),
+    "link": ({"type", "href", "text"}, _check_link),
+}
+
+
+def _check_block(label: object, block: Any) -> None:
+    if not isinstance(block, dict) or block.get("type") not in _BLOCKS:
+        raise _bad_details(
+            label,
+            f"each block needs a type, one of {sorted(_BLOCKS)}; got {block!r}",
+        )
+    keys, check = _BLOCKS[block["type"]]
+    extra = set(block) - keys
+    if extra:
+        raise _bad_details(
+            label,
+            f"a {block['type']!r} block has no {sorted(extra)}; allowed: {sorted(keys)}",
+        )
+    check(label, block)
 
 
 def _hover(details: dict[int, dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
@@ -197,6 +241,11 @@ def viewer(
           ``threshold``. Ranges default to the data.
         - ``{"type": "line", "points": [[x, y], ...], "x_range": ..., "y_range":
           ...}``
+        - ``{"type": "image", "src": url, "caption": str}``: a picture, such as a
+          plot made elsewhere, scaled to the popup width. ``src`` is an ``http(s)``
+          URL or a path the app serves, starting with ``/``. ``caption`` is optional.
+        - ``{"type": "link", "href": url, "text": str}``: a link that opens in a
+          new tab. ``href`` follows the same rule as ``src``.
 
         Each block takes up to 5000 points. Unknown keys or block types raise an
         error, so a typo does not silently show nothing.

@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import streamlit as st
+from vizlish._page.context import Context
+from vizlish._page.views import REGISTRY
 
 if TYPE_CHECKING:
     from vizlish._page.models import Author, Credits, Page, Paper, Spec
@@ -76,8 +78,8 @@ def _heading(page: Page) -> None:
         st.markdown(page.summary)
 
 
-def render(spec: Spec) -> None:
-    """Draw a page from a checked spec: title, subtitle, summary and the credits drawer.
+def render(spec: Spec, *, page_config: bool = True) -> None:
+    """Draw a page from a checked spec: title, subtitle, summary, the credits drawer and then each view.
 
     This sets the browser tab's title and icon, so call it before any other
     Vizlish command.
@@ -86,6 +88,9 @@ def render(spec: Spec) -> None:
     ----------
     spec : Spec
         The page description from ``vz.load``.
+    page_config : bool
+        Whether to set the browser tab's title and icon from the page. Pass
+        ``False`` to draw the page inside another app that already set them.
 
     Examples
     --------
@@ -93,9 +98,13 @@ def render(spec: Spec) -> None:
     >>> vz.render(vz.load("study.yaml"))
     """
     page = spec.page
-    st.set_page_config(
-        page_title=page.title.text, page_icon=page.title.icon, layout="wide"
-    )
+    if page_config:
+        st.set_page_config(
+            page_title=page.title.text, page_icon=page.title.icon, layout="wide"
+        )
     _heading(page)
     if page.credits:
         _credits(page.credits)
+    ctx = Context(spec.root, spec.sources, spec.views)
+    for name, view in spec.views.items():
+        REGISTRY[view.type].render(view, ctx, name)

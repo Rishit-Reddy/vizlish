@@ -185,8 +185,8 @@ def test_the_spec_is_immutable() -> None:
             id="credits-not-a-mapping",
         ),
         pytest.param(
-            {**_page(), "views": {"map": {"type": "viewer"}}},
-            "views: not supported yet; this version reads only `vizlish` and `page`",
+            {**_page(), "layout": {"map": {"type": "viewer"}}},
+            "layout: not supported yet; views are drawn top to bottom in the order written",
             id="planned-key-is-named",
         ),
         pytest.param(

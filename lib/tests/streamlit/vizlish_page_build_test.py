@@ -42,7 +42,7 @@ class _Root:
 
 @dataclasses.dataclass(frozen=True)
 class _Unsupported:
-    ratio: float = 0.0
+    ratio: bytes = b""
 
 
 def _built(value: Any) -> tuple[Any, list[str]]:
@@ -164,7 +164,7 @@ def test_problems_in_different_places_are_all_reported() -> None:
 def test_a_model_the_yaml_cannot_describe_is_a_bug_not_a_user_error() -> None:
     """A field type the builder does not support raises, so it is caught in development."""
     with pytest.raises(TypeError, match="unsupported type"):
-        build(_Unsupported, {"ratio": 1.5}, "", [])
+        build(_Unsupported, {"ratio": b"x"}, "", [])
 
 
 @pytest.mark.parametrize(

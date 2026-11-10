@@ -1,100 +1,20 @@
 // Vizlish volume viewer: a Components v2 module. Pixel data is fetched by the
 // browser straight from the URLs in `data`; Python only sees small events.
-import {
-  Enums,
-  RenderingEngine,
-  cache,
-  init as coreInit,
-  imageLoader,
-  setVolumesForViewports,
-  utilities,
-  volumeLoader,
-  type Types,
-} from "@cornerstonejs/core"
-import {
-  Enums as ToolsEnums,
-  StackScrollTool,
-  ToolGroupManager,
-  WindowLevelTool,
-  ZoomTool,
-  addTool,
-  init as toolsInit,
-  segmentation,
-  annotation,
-  PanTool,
-} from "@cornerstonejs/tools"
-import {
-  cornerstoneNiftiImageLoader,
-  createNiftiImageIdsAndCacheMetadata,
-} from "@cornerstonejs/nifti-volume-loader"
-import {
-  clickedSelection,
-  labelColor,
-  passedSelection,
-  popupHtml,
-  visibleHoverLabel,
-  type Hover,
-} from "./helpers"
-
-interface ViewerData {
-  base_url: string
-  mask_url?: string
-  labels?: Record<string, string> // label value -> display name
-  window?: [number, number] // initial display range [lower, upper], e.g. CT HU
-  selected?: number | null // show only this label and scroll to it; null shows all
-  hover?: Record<string, Hover> // label value -> what the hover popup shows
-}
-
-interface Component {
-  data: ViewerData
-  parentElement: HTMLElement | ShadowRoot
-  setTriggerValue: (name: string, value: unknown) => void
-  setStateValue: (name: string, value: unknown) => void
-}
-
-interface Live {
-  /** Which copy of this module mounted the viewer; a rebuilt bundle is a new copy. */
-  module: string
-  dispose: () => void
-  /** True when `next` only differs in props that can change without reloading volumes. */
-  accepts: (next: ViewerData) => boolean
-  update: (
-    next: ViewerData,
-    trigger: Component["setTriggerValue"],
-    setState: Component["setStateValue"],
-  ) => void
-}
-
-// Ordered Coronal -> Axial -> Sagittal for the 3-column side-by-side view.
-const VIEWS = [
-  { key: "cor", name: "Coronal", axis: Enums.OrientationAxis.CORONAL },
-  { key: "ax", name: "Axial", axis: Enums.OrientationAxis.AXIAL },
-  { key: "sag", name: "Sagittal", axis: Enums.OrientationAxis.SAGITTAL },
-] as const
-
-type Mode = "ax" | "cor" | "sag" | "mpr"
-
-// Loaders, tools and workers are registered once per page, however many
-// viewers mount. ponytail: no teardown; the page owns them until unload.
-let globalInit: Promise<void> | undefined
-function initOnce(): Promise<void> {
-  globalInit ??= (async () => {
-    await coreInit()
-    await toolsInit()
-    const styles = annotation.config.style.getDefaultToolStyles()
-    styles.global = styles.global || {}
-    styles.global.color = "#5CE6E6"
-    styles.global.colorHighlighted = "#5CE6E6"
-    styles.global.colorSelected = "#5CE6E6"
-    annotation.config.style.setDefaultToolStyles(styles)
-    imageLoader.registerImageLoader("nifti", cornerstoneNiftiImageLoader as never)
-    addTool(WindowLevelTool)
-    addTool(ZoomTool)
-    addTool(StackScrollTool)
-    addTool(PanTool)
-  })()
-  return globalInit
-}
+//
+//   cornerstone.ts  one-time setup, tool group, volume loading
+//   views.ts        axial / coronal / sagittal viewports, sliders, layout
+//   labels.ts       the label overlay: scan, locate, visibility
+//   popup.ts        the hover popup; blocks/ draws each block type in it
+//   pointer.ts      hover and click on a viewport
+import { Enums, RenderingEngine, cache, setVolumesForViewports, utilities, type Types } from "@cornerstonejs/core"
+import { ToolGroupManager } from "@cornerstonejs/tools"
+import { clickedSelection, passedSelection, visibleHoverLabel } from "./helpers"
+import { createToolGroup, initOnce, loadVolume } from "./cornerstone"
+import { createLabels } from "./labels"
+import { bindPointer } from "./pointer"
+import { createPopup } from "./popup"
+import type { Component, Live, ViewerData } from "./types"
+import { MODE_BUTTONS, VIEWS, createViews, panelsHtml } from "./views"
 
 let instance = 0
 
@@ -118,7 +38,7 @@ export default function (component: Component) {
     return prev.dispose
   }
   prev?.dispose()
-  let cur = data
+  let cur: ViewerData = data
   let trigger = setTriggerValue
   let setState = setStateValue
   const id = `vz${MODULE}${++instance}`
@@ -135,14 +55,7 @@ export default function (component: Component) {
     <div data-r="bar" style="display:flex;gap:6px;margin-bottom:6px"></div>
     <div data-r="stage" style="position:relative">
       <div data-r="grid" style="display:grid;grid-template-columns:1fr;gap:6px">
-        ${VIEWS.map(
-          (v) => `
-          <div data-panel="${v.key}" style="display:flex;flex-direction:column;min-width:0">
-            <div data-label="${v.key}" style="display:none;color:#5CE6E6;font-size:11px;font-weight:600;margin-bottom:4px">${v.name}</div>
-            <div data-vp="${v.key}" style="width:100%;height:480px;background:#000"></div>
-            <input data-slice="${v.key}" type="range" min="0" max="0" value="0" style="width:100%;margin-top:6px">
-          </div>`,
-        ).join("")}
+        ${panelsHtml()}
       </div>
       <div data-r="pop" style="display:none;position:absolute;z-index:5;pointer-events:none;max-width:260px;padding:8px 10px;border-radius:8px;background:rgba(18,18,22,.94);color:#f2f2f2;font-size:12px;line-height:1.45;border:1px solid rgba(255,255,255,.18)"></div>
     </div>
@@ -150,128 +63,25 @@ export default function (component: Component) {
   parentElement.appendChild(root)
 
   const q = (n: string) => root.querySelector<HTMLElement>(`[data-r=${n}]`)!
-  const stage = q("stage")
-  const grid = q("grid")
   const info = q("info")
-  const pop = q("pop")
-
-  const panels = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-panel=${v.key}]`)!)
-  const headers = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-label=${v.key}]`)!)
-  const elements = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-vp=${v.key}]`)!)
-  const sliders = VIEWS.map((v) => root.querySelector<HTMLInputElement>(`[data-slice=${v.key}]`)!)
-  elements.forEach((el) => (el.oncontextmenu = (e) => e.preventDefault()))
+  const ac = new AbortController()
+  const popup = createPopup(q("stage"), q("pop"), ac.signal)
 
   let engine: RenderingEngine | undefined
   let disposed = false
   let ready = false // volumes loaded and overlay attached
-  let present: number[] = [] // label values that occur in the mask
-  let mode: Mode = "ax"
-  const centroid = new Map<number, [number, number, number]>() // label -> mean ijk
-  const anchor = new Map<number, [number, number, number]>() // label -> voxel of it nearest the mean
-  const ac = new AbortController()
 
-  const viewport = (idx: number) => engine?.getViewport(viewportIds[idx]) as Types.IVolumeViewport
-
-  const syncSlider = (idx: number) => {
-    const vp = viewport(idx)
-    if (!vp) return
-    try {
-      const { numberOfSlices, imageIndex } = utilities.getImageSliceDataForVolumeViewport(vp)
-      sliders[idx].max = String(Math.max(numberOfSlices - 1, 0))
-      sliders[idx].value = String(imageIndex)
-    } catch {
-      /* hidden or uninitialized viewport */
-    }
-  }
-
-  // Voxel under a canvas point, or undefined when outside the volume.
-  const probe = (idx: number, volumeId: string, canvas: Types.Point2) => {
-    const vp = viewport(idx)
-    const vol = cache.getVolume(volumeId) as Types.IImageVolume | undefined
-    if (!vp || !vol?.voxelManager) return undefined
-    const ijk = utilities
-      .transformWorldToIndex(vol.imageData, vp.canvasToWorld(canvas))
-      .map(Math.round)
-    const [nx, ny, nz] = vol.dimensions
-    if (ijk[0] < 0 || ijk[1] < 0 || ijk[2] < 0 || ijk[0] >= nx || ijk[1] >= ny || ijk[2] >= nz) {
-      return undefined
-    }
-    return { ijk, value: vol.voxelManager.getAtIJK(ijk[0], ijk[1], ijk[2]) as number }
-  }
-
-  const canvasPoint = (idx: number, e: MouseEvent): Types.Point2 => {
-    const r = elements[idx].getBoundingClientRect()
-    return [e.clientX - r.left, e.clientY - r.top]
-  }
+  const views = createViews(root, q("grid"), viewportIds, () => engine)
+  const labels = createLabels(segId, maskVolumeId, viewportIds)
   const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
 
   const describe = (idx: number, e: MouseEvent) => {
-    const p = canvasPoint(idx, e)
-    const base = probe(idx, baseVolumeId, p)
+    const p = views.canvasPoint(idx, e)
+    const base = views.probe(idx, baseVolumeId, p)
     if (!base) return undefined
-    const mask = cur.mask_url ? probe(idx, maskVolumeId, p) : undefined
+    const mask = cur.mask_url ? views.probe(idx, maskVolumeId, p) : undefined
     const label = mask ? Math.round(mask.value) : undefined
     return { ijk: base.ijk, value: base.value, label }
-  }
-
-  const labelmap = () => cache.getVolume(maskVolumeId) as Types.IImageVolume | undefined
-
-  // One pass over the labelmap: which labels occur, and each one's mean voxel.
-  // ponytail: scans every voxel (~70M for a whole-body CT); precompute if it shows up.
-  const scanLabels = (mask: Types.IImageVolume, max: number) => {
-    const scalars = mask.voxelManager!.getCompleteScalarDataArray!() as ArrayLike<number>
-    const [nx, ny] = mask.dimensions
-    const [count, si, sj, sk] = [0, 1, 2, 3].map(() => new Float64Array(max + 1))
-    let [i, j, k] = [0, 0, 0]
-    for (let idx = 0; idx < scalars.length; idx++) {
-      const v = scalars[idx]
-      if (v > 0) {
-        count[v]++
-        si[v] += i
-        sj[v] += j
-        sk[v] += k
-      }
-      if (++i === nx) {
-        i = 0
-        if (++j === ny) {
-          j = 0
-          k++
-        }
-      }
-    }
-    present = []
-    for (let l = 1; l <= max; l++) {
-      if (!count[l]) continue
-      present.push(l)
-      centroid.set(l, [si[l] / count[l], sj[l] / count[l], sk[l] / count[l]])
-    }
-  }
-
-  // The label's voxel closest to its mean: a curved organ's mean can lie outside it.
-  const locate = (label: number) => {
-    const known = anchor.get(label)
-    const mean = centroid.get(label)
-    const mask = labelmap()
-    if (known || !mean || !mask) return known
-    const scalars = mask.voxelManager!.getCompleteScalarDataArray!() as ArrayLike<number>
-    const [nx, ny] = mask.dimensions
-    let [i, j, k, best] = [0, 0, 0, Infinity]
-    let hit: [number, number, number] = [mean[0], mean[1], mean[2]]
-    for (let idx = 0; idx < scalars.length; idx++) {
-      if (scalars[idx] === label) {
-        const d = (i - mean[0]) ** 2 + (j - mean[1]) ** 2 + (k - mean[2]) ** 2
-        if (d < best) [best, hit] = [d, [i, j, k]]
-      }
-      if (++i === nx) {
-        i = 0
-        if (++j === ny) {
-          j = 0
-          k++
-        }
-      }
-    }
-    anchor.set(label, hit)
-    return hit
   }
 
   // The viewer owns the selection: a click sets or clears it (clickedSelection),
@@ -282,71 +92,20 @@ export default function (component: Component) {
   // Show only the selected label and scroll to it; null shows every label.
   let applied: number | null | undefined
   const applySelection = () => {
-    const mask = labelmap()
+    const mask = labels.labelmap()
     const sel = selection
     if (!ready || !mask || !cur.mask_url || sel === applied) return
     applied = sel
-    pop.style.display = "none"
+    popup.hide()
     info.textContent = "Move the pointer over the volume to inspect a voxel."
-    const spec = { segmentationId: segId, type: ToolsEnums.SegmentationRepresentations.Labelmap }
-    const ijk = sel === null ? undefined : locate(sel)
+    const ijk = sel === null ? undefined : labels.locate(sel)
     const world = ijk ? (mask.imageData!.indexToWorld(ijk) as Types.Point3) : undefined
     for (let i = 0; i < viewportIds.length; i++) {
-      const vpId = viewportIds[i]
-      for (const l of present) {
-        segmentation.config.visibility.setSegmentIndexVisibility(
-          vpId,
-          spec,
-          l,
-          sel === null || l === sel,
-        )
-      }
-      if (world) viewport(i)?.jumpToWorld(world)
-      syncSlider(i)
+      labels.showOnly(viewportIds[i], sel)
+      if (world) views.viewport(i)?.jumpToWorld(world)
+      views.syncSlider(i)
     }
     engine?.render()
-  }
-
-  // Hover popup for the label under the cursor (only while that label is visible).
-  const showPopup = (e: MouseEvent, label?: number) => {
-    const visible = visibleHoverLabel(label, selection)
-    const hover = visible ? cur.hover?.[String(visible)] : undefined
-    if (!hover) {
-      pop.style.display = "none"
-      return
-    }
-    pop.innerHTML = popupHtml(hover)
-    pop.style.display = "block"
-    const box = stage.getBoundingClientRect()
-    let x = e.clientX - box.left + 14
-    if (x + pop.offsetWidth > box.width) x = e.clientX - box.left - pop.offsetWidth - 14
-    const y = Math.min(e.clientY - box.top + 14, box.height - pop.offsetHeight)
-    pop.style.left = `${Math.max(x, 0)}px`
-    pop.style.top = `${Math.max(y, 0)}px`
-  }
-
-  // Switch between single-view ('ax' | 'cor' | 'sag') and 3-view ('mpr')
-  const setMode = (nextMode: Mode) => {
-    mode = nextMode
-    const isMpr = mode === "mpr"
-    grid.style.gridTemplateColumns = isMpr ? "repeat(3, 1fr)" : "1fr"
-
-    VIEWS.forEach((v, i) => {
-      const visible = isMpr || v.key === mode
-      panels[i].style.display = visible ? "flex" : "none"
-      headers[i].style.display = isMpr ? "block" : "none"
-    })
-
-    if (engine) {
-      engine.resize(true, false)
-      VIEWS.forEach((v, i) => {
-        if (isMpr || v.key === mode) {
-          viewport(i)?.resetCamera()
-          syncSlider(i)
-        }
-      })
-      engine.render()
-    }
   }
 
   async function setup() {
@@ -357,164 +116,77 @@ export default function (component: Component) {
     engine.setViewports(
       VIEWS.map((v, i) => ({
         viewportId: viewportIds[i],
-        element: elements[i],
+        element: views.elements[i],
         type: Enums.ViewportType.ORTHOGRAPHIC,
         defaultOptions: { orientation: v.axis },
       })),
     )
+    createToolGroup(toolGroupId, engineId, viewportIds)
 
-    const group = ToolGroupManager.createToolGroup(toolGroupId)!
-    group.addTool(WindowLevelTool.toolName)
-    group.addTool(ZoomTool.toolName)
-    group.addTool(StackScrollTool.toolName)
-    group.addTool(PanTool.toolName)
-    group.setToolActive(WindowLevelTool.toolName, {
-      bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
-    })
-    group.setToolActive(ZoomTool.toolName, {
-      bindings: [{ mouseButton: ToolsEnums.MouseBindings.Secondary }],
-    })
-    group.setToolActive(StackScrollTool.toolName, {
-      bindings: [{ mouseButton: ToolsEnums.MouseBindings.Wheel }],
-    })
-    group.setToolActive(PanTool.toolName, {
-      bindings: [{ mouseButton: ToolsEnums.MouseBindings.Auxiliary }],
-    })
-    for (const vpId of viewportIds) {
-      group.addViewport(vpId, engineId)
-    }
-
-    // load() returns once slices are requested, not when they have all arrived.
-    // The labelmap is scanned right away, so wait for it to finish (up to 2 min).
-    const load = async (url: string, volumeId: string, complete = false) => {
-      // Files the app serves itself arrive as paths relative to the page.
-      const imageIds = await createNiftiImageIdsAndCacheMetadata({ url: new URL(url, location.href).href })
-      const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds })
-      await volume.load()
-      const status = (volume as unknown as { loadStatus?: { loaded: boolean } }).loadStatus
-      for (let t = 0; complete && status && !status.loaded && !disposed && t < 1200; t++) {
-        await new Promise((r) => setTimeout(r, 100))
-      }
-      return volume
-    }
-    await load(data.base_url, baseVolumeId)
+    await loadVolume(data.base_url, baseVolumeId, () => disposed)
     if (disposed) return
     await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], viewportIds)
     if (data.window) {
       for (let i = 0; i < viewportIds.length; i++) {
-        viewport(i)?.setProperties({ voiRange: { lower: data.window[0], upper: data.window[1] } })
+        views.viewport(i)?.setProperties({ voiRange: { lower: data.window[0], upper: data.window[1] } })
       }
     }
 
     if (data.mask_url) {
-      const mask = await load(data.mask_url, maskVolumeId, true)
+      const mask = await loadVolume(data.mask_url, maskVolumeId, () => disposed, true)
       if (disposed) return
-      // Largest label value sizes the colour table. ponytail: full scan of the
-      // labelmap on load; precompute it in the manifest if 20k labels get slow.
-      const scalars = mask.voxelManager!.getCompleteScalarDataArray!() as ArrayLike<number>
-      let max = 0
-      for (let i = 0; i < scalars.length; i++) if (scalars[i] > max) max = scalars[i]
-      scanLabels(mask, max)
-      const lut: Types.Color[] = [[0, 0, 0, 0]]
-      const segments: Record<number, { label: string }> = {}
-      for (let i = 1; i <= max; i++) {
-        lut.push(labelColor(i))
-        // Every segment must be registered up front or per-segment visibility throws.
-        segments[i] = { label: labelName(i) }
-      }
-      const lutIndex = Math.floor(Math.random() * 1e6) + 100
-      segmentation.config.color.addColorLUT(lut, lutIndex)
-      segmentation.addSegmentations([
-        {
-          segmentationId: segId,
-          representation: {
-            type: ToolsEnums.SegmentationRepresentations.Labelmap,
-            data: { volumeId: maskVolumeId },
-          },
-          config: { segments },
-        },
-      ])
-      for (const vpId of viewportIds) {
-        await segmentation.addSegmentationRepresentations(vpId, [
-          {
-            segmentationId: segId,
-            type: ToolsEnums.SegmentationRepresentations.Labelmap,
-            config: { colorLUTOrIndex: lutIndex },
-          },
-        ])
-      }
+      await labels.attach(mask as Types.IImageVolume, labelName)
     }
 
-    setMode(mode)
+    views.setMode(views.getMode())
     ready = true
     applySelection()
     info.textContent = "Hover a voxel. Wheel scrolls slices, left-drag windows, right-drag zooms."
   }
 
   // Controls: Axial | Coronal | Sagittal | Cor-Ax-Sag
-  const buttons: { label: string; mode: Mode }[] = [
-    { label: "Axial", mode: "ax" },
-    { label: "Coronal", mode: "cor" },
-    { label: "Sagittal", mode: "sag" },
-    { label: "Cor-Ax-Sag", mode: "mpr" },
-  ]
-  for (const { label, mode: m } of buttons) {
+  for (const { label, mode } of MODE_BUTTONS) {
     const b = document.createElement("button")
     b.textContent = label
-    b.onclick = () => setMode(m)
+    b.onclick = () => views.setMode(mode)
     q("bar").appendChild(b)
   }
-  setMode(mode)
+  views.setMode(views.getMode())
 
   VIEWS.forEach((_, idx) => {
-    const el = elements[idx]
-    const slider = sliders[idx]
+    const el = views.elements[idx]
+    const slider = views.sliders[idx]
 
     slider.oninput = () => {
-      const vp = viewport(idx)
+      const vp = views.viewport(idx)
       if (!vp) return
       utilities.jumpToSlice(el, { imageIndex: Number(slider.value) })
     }
-    el.addEventListener(Enums.Events.CAMERA_MODIFIED, () => syncSlider(idx), { signal: ac.signal })
-    el.addEventListener(
-      "mousemove",
-      (e) => {
-        const d = describe(idx, e)
-        const label = visibleHoverLabel(d?.label, selection)
-        info.textContent = d
-          ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
-            (label === undefined ? "" : ` | ${labelName(label)} (${label})`)
-          : "outside volume"
-        showPopup(e, d?.label)
+    el.addEventListener(Enums.Events.CAMERA_MODIFIED, () => views.syncSlider(idx), { signal: ac.signal })
+    bindPointer(
+      el,
+      {
+        move: (e) => {
+          const d = describe(idx, e)
+          const label = visibleHoverLabel(d?.label, selection)
+          info.textContent = d
+            ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
+              (label === undefined ? "" : ` | ${labelName(label)} (${label})`)
+            : "outside volume"
+          popup.show(e, d?.label, selection, cur.hover)
+        },
+        leave: popup.leave,
+        click: (e) => {
+          const d = describe(idx, e)
+          if (!d) return
+          selection = clickedSelection(d.label)
+          applySelection()
+          popup.click(e, d.label, cur.hover)
+          setState("selected", selection)
+          trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
+        },
       },
-      { signal: ac.signal },
-    )
-    el.addEventListener("mouseleave", () => (pop.style.display = "none"), { signal: ac.signal })
-    // A click without drag reports the voxel to Python; window/level drags don't.
-    let down: [number, number] | undefined
-    el.addEventListener(
-      "mousedown",
-      (e) => {
-        // Prevent browser default scroll/auto-scroll behavior on middle click (button 1)
-        if (e.button === 1) {
-          e.preventDefault()
-        }
-        down = [e.clientX, e.clientY]
-      },
-      { signal: ac.signal },
-    )
-    el.addEventListener(
-      "mouseup",
-      (e) => {
-        if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 3) return
-        const d = describe(idx, e)
-        if (!d) return
-        selection = clickedSelection(d.label)
-        applySelection()
-        setState("selected", selection)
-        trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
-      },
-      { signal: ac.signal },
+      ac.signal,
     )
   })
 
@@ -529,17 +201,16 @@ export default function (component: Component) {
     disposed = true
     if (holder[LIVE]?.dispose === dispose) delete holder[LIVE]
     ac.abort()
-    try {
-      segmentation.removeSegmentation(segId)
-    } catch {
-      /* never created */
-    }
+    labels.remove()
+    destroy()
+    root.remove()
+  }
+  const destroy = () => {
     ToolGroupManager.destroyToolGroup(toolGroupId)
     engine?.destroy()
     for (const v of [baseVolumeId, maskVolumeId]) {
       if (cache.getVolume(v)) cache.removeVolumeLoadObject(v)
     }
-    root.remove()
   }
   holder[LIVE] = {
     module: MODULE,

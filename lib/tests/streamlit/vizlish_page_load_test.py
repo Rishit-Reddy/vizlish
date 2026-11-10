@@ -103,8 +103,8 @@ _README_MISTAKES = [
         {"vizlish": 1, "page": {"title": "T", "summary": "x" * 201}},
     ),
     (
-        "views: not supported yet; this version reads only `vizlish` and `page`",
-        {"vizlish": 1, "page": {"title": "T"}, "views": {"a": 1}},
+        "layout: not supported yet; views are drawn top to bottom in the order written",
+        {"vizlish": 1, "page": {"title": "T"}, "layout": {"a": 1}},
     ),
 ]
 
