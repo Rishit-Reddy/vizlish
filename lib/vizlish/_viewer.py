@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import functools
+import hashlib
+import json
 import os
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -14,6 +18,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _DIST = Path(__file__).parent / "viewer_dist"
+_BUCKET_SIZE = 256
+
+
+@functools.cache
+def _hover_dir() -> Path:
+    """Folder for this server's hover buckets, created on first use.
+
+    A fresh ``mkdtemp`` folder per process is readable and writable only by the
+    server's user, so on a shared machine nobody else can plant a bucket file
+    under a name the viewer will serve.
+    """
+    return Path(tempfile.mkdtemp(prefix="vizlish-hover-"))
 
 
 def _url(source: str | os.PathLike[str]) -> str:
@@ -52,7 +68,7 @@ def _label(value: int | str, labels: dict[int, str]) -> int:
 
 # What a hover popup may hold, and which keys each part accepts.
 _DETAIL_KEYS = {"name", "rows", "blocks"}
-_MAX_POINTS = 5000  # per block: the popup data is sent to the browser on every run
+_MAX_POINTS = 5000  # per block: keeps a popup quick to fetch and draw
 
 
 def _bad_details(label: object, problem: str) -> StreamlitAPIException:
@@ -169,6 +185,8 @@ def _hover(details: dict[int, dict[str, Any]] | None) -> dict[str, dict[str, Any
     """Check the hover details and key them by label for the browser."""
     checked = {}
     for number, info in (details or {}).items():
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+            raise _bad_details(number, "label numbers must be positive integers")
         if not isinstance(info, dict) or not isinstance(info.get("name"), str):
             raise _bad_details(number, "needs a dict with a string 'name'")
         extra = set(info) - _DETAIL_KEYS
@@ -193,6 +211,41 @@ def _hover(details: dict[int, dict[str, Any]] | None) -> dict[str, dict[str, Any
             _check_block(number, block)
         checked[str(number)] = info
     return checked
+
+
+def _hover_buckets(
+    details: dict[int, dict[str, Any]] | None,
+) -> dict[str, Any] | None:
+    """Check the hover details and write them as files the browser fetches on hover.
+
+    Labels are grouped in buckets of ``_BUCKET_SIZE`` (label ``n`` is in bucket
+    ``n // _BUCKET_SIZE``), one JSON file each, named by its content. A rerun with
+    the same details reuses the same files and URLs, so the browser fetches nothing
+    again, and only the details of the labels the pointer reaches are fetched.
+    """
+    checked = _hover(details)
+    if not checked:
+        return None
+    buckets: dict[int, dict[str, Any]] = {}
+    for key, info in checked.items():
+        buckets.setdefault(int(key) // _BUCKET_SIZE, {})[key] = info
+    folder = _hover_dir()
+    urls = {}
+    for bucket, entries in buckets.items():
+        text = json.dumps(entries, separators=(",", ":"), sort_keys=True)
+        name = hashlib.sha256(text.encode()).hexdigest()[:32]
+        path = folder / f"{name}.json"
+        if not path.is_file():
+            # Write a temporary file of its own, then rename it: sessions share the
+            # process, so two may write the same bucket at once, and neither may
+            # read a partial file.
+            with tempfile.NamedTemporaryFile(
+                "w", dir=folder, suffix=".partial", delete=False, encoding="utf-8"
+            ) as partial:
+                partial.write(text)
+            Path(partial.name).replace(path)
+        urls[str(bucket)] = _url(path)
+    return {"bucket_size": _BUCKET_SIZE, "urls": urls}
 
 
 def viewer(
@@ -248,7 +301,9 @@ def viewer(
           new tab. ``href`` follows the same rule as ``src``.
 
         Each block takes up to 5000 points. Unknown keys or block types raise an
-        error, so a typo does not silently show nothing.
+        error, so a typo does not silently show nothing. The details are not sent
+        with the page: the browser fetches them in small batches when the pointer
+        first reaches a label, so tens of thousands of labels stay fast.
     selected : int, str or None
         A label number or name. If set, only that label stays visible and the view
         scrolls to it. Changing it does not reload the volumes. If this is
@@ -297,7 +352,7 @@ def viewer(
             "labels": {str(number): name for number, name in names.items()},
             "window": list(window) if window else None,
             "selected": chosen,
-            "hover": _hover(details),
+            "hover": _hover_buckets(details),
         },
         height=height,
         default={"selected": chosen},

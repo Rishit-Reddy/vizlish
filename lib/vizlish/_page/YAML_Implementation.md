@@ -106,7 +106,7 @@ Built on this foundation, independently (details in [EXTENDING.md](EXTENDING.md)
 | Coloured result maps | Scalar maps with a colour map, layer switch, legend (study 1 and 3) |
 | Facets | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts | Forest and line (age curves) from a long table (study 2) |
-| Supervoxels | Every map's beta/p in one popup, resolution switch, 20k labels (study 4) |
+| Supervoxels | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |
 | Python hook | `@vz.view("forest")` / `@vz.source("fn")` referenced by name from YAML |
 
 Not planned now: static export, linked viewports, data reshaping inside YAML,

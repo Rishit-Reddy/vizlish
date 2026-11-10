@@ -1,5 +1,6 @@
 import { escapeHtml, visibleHoverLabel } from "./helpers"
 import { renderBlock, type Block } from "./blocks"
+import type { HoverLookup } from "./labels"
 
 // What the hover popup shows for one label. `vz.viewer(details=...)` validates
 // this in Python.
@@ -33,6 +34,17 @@ export function placePopup(cx: number, cy: number, w: number, h: number, boxW: n
   return [Math.max(Math.min(x, boxW - w), 0), Math.max(y, 0)]
 }
 
+// What the popup shows for a label whose details are `found`: the details once
+// they arrive, a note while they load or when they failed, nothing without any.
+export function popupContent(found: HoverLookup, name: string): Hover | undefined {
+  if (found.state === "ready") return found.hover
+  if (found.state === "loading") return { name, blocks: [{ type: "text", text: "Loading details…" }] }
+  if (found.state === "failed") {
+    return { name, blocks: [{ type: "text", text: `Could not load details (${found.error}).`, tone: "note" }] }
+  }
+  return undefined
+}
+
 // The pinned label after a click on `clicked` (undefined: no overlay under the
 // pointer): the background or the pinned label itself unpins, another label pins.
 export function pinAfterClick(pinned: number | null, clicked: number | undefined): number | null {
@@ -44,8 +56,20 @@ const CLOSE = `<button type="button" data-close aria-label="Close" style="positi
 // The popup box inside `stage`. It follows the pointer until a click pins it
 // to a label: then it stays put, takes pointer events (links and images work),
 // and ignores hovering until closed (x button, Escape, background or same-label click).
-export function createPopup(stage: HTMLElement, pop: HTMLElement, signal: AbortSignal) {
+// `lookup` says what is known about a label's details; they may still be loading,
+// so `refresh` redraws the popup once they arrive.
+export function createPopup(
+  stage: HTMLElement,
+  pop: HTMLElement,
+  lookup: (label: number) => HoverLookup,
+  labelName: (label: number) => string,
+  signal: AbortSignal,
+) {
   let pinned: number | null = null
+  let pinnedAt: MouseEvent | undefined // where the pinned popup was opened
+  let hovered: { e: MouseEvent; label: number | undefined; selection: number | null } | undefined
+
+  const content = (label: number) => popupContent(lookup(label), labelName(label))
 
   const place = (e: MouseEvent) => {
     const box = stage.getBoundingClientRect()
@@ -65,31 +89,43 @@ export function createPopup(stage: HTMLElement, pop: HTMLElement, signal: AbortS
   // Hides and unpins; used when the selection changes from elsewhere.
   const hide = () => {
     pinned = null
+    hovered = undefined
     pop.style.display = "none"
   }
   pop.addEventListener("click", (e) => (e.target as Element).closest("[data-close]") && hide(), { signal })
   document.addEventListener("keydown", (e) => e.key === "Escape" && hide(), { signal })
 
+  // Hover popup for the label under the cursor (only while that label is visible).
+  const show = (e: MouseEvent, label: number | undefined, selection: number | null) => {
+    if (pinned !== null) return
+    const visible = visibleHoverLabel(label, selection)
+    const hover = visible ? content(visible) : undefined
+    if (!hover) return hide()
+    hovered = { e, label, selection }
+    draw(e, hover, false)
+  }
+
   return {
     hide,
+    show,
     // Pointer left the viewport: a pinned popup stays.
     leave: () => pinned === null && hide(),
-    // Hover popup for the label under the cursor (only while that label is visible).
-    show(e: MouseEvent, label: number | undefined, selection: number | null, hovers: Record<string, Hover> | undefined) {
-      if (pinned !== null) return
-      const visible = visibleHoverLabel(label, selection)
-      const hover = visible ? hovers?.[String(visible)] : undefined
-      if (hover) draw(e, hover, false)
-      else hide()
-    },
     // A click on `label`: pin its popup at the click, or unpin (see pinAfterClick).
-    click(e: MouseEvent, label: number | undefined, hovers: Record<string, Hover> | undefined) {
+    click(e: MouseEvent, label: number | undefined) {
       const next = pinAfterClick(pinned, label)
-      const hover = next ? hovers?.[String(next)] : undefined
+      const hover = next ? content(next) : undefined
       if (next && hover) {
         pinned = next
+        pinnedAt = e
         draw(e, hover, true)
       } else hide()
+    },
+    // Details arrived (or failed): redraw what the popup shows now.
+    refresh() {
+      if (pinned !== null && pinnedAt) {
+        const hover = content(pinned)
+        if (hover) draw(pinnedAt, hover, true)
+      } else if (hovered) show(hovered.e, hovered.label, hovered.selection)
     },
   }
 }

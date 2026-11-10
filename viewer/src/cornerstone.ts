@@ -1,5 +1,5 @@
 // One-time Cornerstone setup, the per-viewer tool group, and volume loading.
-import { init as coreInit, imageLoader, volumeLoader } from "@cornerstonejs/core"
+import { Enums, eventTarget, init as coreInit, imageLoader, volumeLoader } from "@cornerstonejs/core"
 import {
   Enums as ToolsEnums,
   PanTool,
@@ -12,9 +12,11 @@ import {
   init as toolsInit,
 } from "@cornerstonejs/tools"
 import {
+  Enums as NiftiEnums,
   cornerstoneNiftiImageLoader,
   createNiftiImageIdsAndCacheMetadata,
 } from "@cornerstonejs/nifti-volume-loader"
+import { progressText } from "./helpers"
 
 // Loaders, tools and workers are registered once per page, however many
 // viewers mount. ponytail: no teardown; the page owns them until unload.
@@ -62,21 +64,99 @@ export function createToolGroup(toolGroupId: string, engineId: string, viewportI
   }
 }
 
-// load() returns once slices are requested, not when they have all arrived.
-// With `complete`, wait for the whole volume (up to 2 min), for the labelmap scan.
-export async function loadVolume(
-  url: string,
-  volumeId: string,
-  isDisposed: () => boolean,
-  complete = false,
-) {
-  // Files the app serves itself arrive as paths relative to the page.
-  const imageIds = await createNiftiImageIdsAndCacheMetadata({ url: new URL(url, location.href).href })
-  const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds })
-  await volume.load()
-  const status = (volume as unknown as { loadStatus?: { loaded: boolean } }).loadStatus
-  for (let t = 0; complete && status && !status.loaded && !isDisposed() && t < 1200; t++) {
-    await new Promise((r) => setTimeout(r, 100))
+// A volume load gives up when no data has arrived for this long.
+const STALL_MS = 60_000
+
+// Fetch the first byte, so a missing file or a dead link fails with a clear
+// message: the NIfTI loader never settles when its request fails.
+async function checkReachable(what: string, url: string, signal: AbortSignal): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(url, { headers: { Range: "bytes=0-0" }, signal })
+  } catch (err) {
+    if (signal.aborted) throw err
+    throw new Error(`Could not reach the ${what.toLowerCase()} file (${err instanceof Error ? err.message : err}).`)
   }
-  return volume
+  void response.body?.cancel()
+  if (response.status === 404) {
+    throw new Error(
+      `The ${what.toLowerCase()} file is not available (HTTP 404). Reload the page; ` +
+        "if the app was restarted, its file links changed.",
+    )
+  }
+  if (!response.ok) throw new Error(`The ${what.toLowerCase()} file could not be loaded (HTTP ${response.status}).`)
+}
+
+// Loads one viewer's volumes and reports their progress: `report` gets one line
+// per file still loading ("Image 42% · Overlay 10%"). Call `dispose` on unmount.
+export function createLoader(report: (text: string) => void, isDisposed: () => boolean, signal: AbortSignal) {
+  const progress = new Map<string, string>() // what ("Image" | "Overlay") -> its progress text
+  const show = () => report([...progress.values()].join(" · ") || "Loading…")
+
+  // Which file each download URL is, and when data last arrived for it.
+  const files = new Map<string, { what: string; active: number; failed?: string }>()
+  let done = false
+  const onProgress = (evt: Event) => {
+    const { url, loaded, total } = (evt as CustomEvent).detail.data as { url?: string; loaded: number; total?: number }
+    const file = url === undefined ? undefined : files.get(url)
+    if (!file || done) return
+    file.active = Date.now()
+    progress.set(file.what, progressText(file.what, loaded, total))
+    show()
+  }
+  const onImageFailed = (evt: Event) => {
+    const { imageId, error } = (evt as CustomEvent).detail as { imageId?: string; error?: unknown }
+    for (const [url, file] of files) {
+      if (imageId?.startsWith(`nifti:${url}?`)) file.failed = error instanceof Error ? error.message : String(error)
+    }
+  }
+  eventTarget.addEventListener(NiftiEnums.Events.NIFTI_VOLUME_PROGRESS, onProgress)
+  eventTarget.addEventListener(Enums.Events.IMAGE_LOAD_FAILED, onImageFailed)
+
+  // Resolves once every voxel has arrived: volume.load() returns as soon as the
+  // slices are requested. Fails when the file is missing, is not NIfTI, or no
+  // data arrives for STALL_MS.
+  const load = async (what: string, source: string, volumeId: string) => {
+    // Files the app serves itself arrive as paths relative to the page.
+    const url = new URL(source, location.href).href
+    const file: { what: string; active: number; failed?: string } = { what, active: Date.now() }
+    files.set(url, file)
+    progress.set(what, `${what}: connecting…`)
+    show()
+    await checkReachable(what, url, signal)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stalled = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`The ${what.toLowerCase()} file sent no data for 60 s.`)), STALL_MS)
+    })
+    const notNifti = new Error(`The ${what.toLowerCase()} file is not a valid NIfTI volume.`)
+    // The loader throws an unrelated TypeError when the header does not parse.
+    const header = createNiftiImageIdsAndCacheMetadata({ url }).catch((cause: unknown) => {
+      throw new Error(notNifti.message, { cause })
+    })
+    const imageIds = await Promise.race([header, stalled]).finally(() => clearTimeout(timer))
+    if (!imageIds?.length) throw notNifti
+    const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds })
+    await volume.load()
+    const loadStatus = (volume as unknown as { loadStatus?: { loaded: boolean } }).loadStatus
+    while (loadStatus && !loadStatus.loaded && !isDisposed()) {
+      if (file.failed) throw new Error(`The ${what.toLowerCase()} file could not be read: ${file.failed}`)
+      if (Date.now() - file.active > STALL_MS) {
+        throw new Error(`The ${what.toLowerCase()} file sent no data for 60 s.`)
+      }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    progress.delete(what)
+    show()
+    return volume
+  }
+
+  return {
+    load,
+    // Every volume is in: later progress events (another viewer's) are ignored.
+    finish: () => (done = true),
+    dispose: () => {
+      eventTarget.removeEventListener(NiftiEnums.Events.NIFTI_VOLUME_PROGRESS, onProgress)
+      eventTarget.removeEventListener(Enums.Events.IMAGE_LOAD_FAILED, onImageFailed)
+    },
+  }
 }

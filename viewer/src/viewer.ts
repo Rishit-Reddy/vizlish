@@ -3,14 +3,14 @@
 //
 //   cornerstone.ts  one-time setup, tool group, volume loading
 //   views.ts        axial / coronal / sagittal viewports, sliders, layout
-//   labels.ts       the label overlay: scan, locate, visibility
+//   labels.ts       the label overlay: scan, locate, visibility, hover details
 //   popup.ts        the hover popup; blocks/ draws each block type in it
 //   pointer.ts      hover and click on a viewport
 import { Enums, RenderingEngine, cache, setVolumesForViewports, utilities, type Types } from "@cornerstonejs/core"
 import { ToolGroupManager } from "@cornerstonejs/tools"
 import { clickedSelection, passedSelection, visibleHoverLabel } from "./helpers"
-import { createToolGroup, initOnce, loadVolume } from "./cornerstone"
-import { createLabels } from "./labels"
+import { createLoader, createToolGroup, initOnce } from "./cornerstone"
+import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
 import { bindPointer } from "./pointer"
 import { createPopup } from "./popup"
 import type { Component, Live, ViewerData } from "./types"
@@ -57,6 +57,9 @@ export default function (component: Component) {
       <div data-r="grid" style="display:grid;grid-template-columns:1fr;gap:6px">
         ${panelsHtml()}
       </div>
+      <div data-r="status" style="position:absolute;inset:0 0 auto 0;z-index:4;display:flex;justify-content:center;padding-top:48px;pointer-events:none">
+        <div data-r="status-text" style="max-width:420px;padding:10px 14px;border-radius:8px;background:rgba(18,18,22,.9);color:#f2f2f2;font-size:13px;line-height:1.45;border:1px solid rgba(255,255,255,.18)">Loading…</div>
+      </div>
       <div data-r="pop" style="display:none;position:absolute;z-index:5;pointer-events:none;max-width:260px;padding:8px 10px;border-radius:8px;background:rgba(18,18,22,.94);color:#f2f2f2;font-size:12px;line-height:1.45;border:1px solid rgba(255,255,255,.18)"></div>
     </div>
     <div data-r="info" style="font-family:ui-monospace,monospace;min-height:1.4em;margin-top:6px">Loading…</div>`
@@ -64,16 +67,28 @@ export default function (component: Component) {
 
   const q = (n: string) => root.querySelector<HTMLElement>(`[data-r=${n}]`)!
   const info = q("info")
+  const status = q("status")
+  const statusText = q("status-text")
   const ac = new AbortController()
-  const popup = createPopup(q("stage"), q("pop"), ac.signal)
 
   let engine: RenderingEngine | undefined
   let disposed = false
   let ready = false // volumes loaded and overlay attached
 
+  // Loading overlay: what is still loading, or the error that stopped it.
+  const showStatus = (text: string | undefined, error = false) => {
+    status.style.display = text === undefined ? "none" : "flex"
+    statusText.textContent = text ?? ""
+    statusText.style.borderColor = error ? "#ff6b6b" : "rgba(255,255,255,.18)"
+  }
+  const loader = createLoader(showStatus, () => disposed, ac.signal)
+
   const views = createViews(root, q("grid"), viewportIds, () => engine)
   const labels = createLabels(segId, maskVolumeId, viewportIds)
   const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
+  // Hover details are fetched per bucket on first hover; the popup redraws when one arrives.
+  const lookupHover = hoverCache(fetchHoverBucket, () => !disposed && popup.refresh())
+  const popup = createPopup(q("stage"), q("pop"), (label) => lookupHover(cur.hover, label), labelName, ac.signal)
 
   const describe = (idx: number, e: MouseEvent) => {
     const p = views.canvasPoint(idx, e)
@@ -123,7 +138,12 @@ export default function (component: Component) {
     )
     createToolGroup(toolGroupId, engineId, viewportIds)
 
-    await loadVolume(data.base_url, baseVolumeId, () => disposed)
+    // Both files download at once; the overlay is attached after the image.
+    const baseLoading = loader.load("Image", data.base_url, baseVolumeId)
+    const maskLoading = data.mask_url ? loader.load("Overlay", data.mask_url, maskVolumeId) : undefined
+    // If the image fails first, the overlay's own failure has nobody to report to.
+    maskLoading?.catch(() => {})
+    const base = await baseLoading
     if (disposed) return
     await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], viewportIds)
     if (data.window) {
@@ -132,14 +152,26 @@ export default function (component: Component) {
       }
     }
 
-    if (data.mask_url) {
-      const mask = await loadVolume(data.mask_url, maskVolumeId, () => disposed, true)
+    if (maskLoading) {
+      const mask = await maskLoading
+      if (disposed) return
+      if (mask.dimensions.join() !== base.dimensions.join()) {
+        throw new Error(
+          `The overlay is ${mask.dimensions.join("×")} voxels but the image is ` +
+            `${base.dimensions.join("×")}; they must be on the same grid.`,
+        )
+      }
+      showStatus("Finding labels…")
+      // Let the browser paint the message before the scan blocks it.
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
       if (disposed) return
       await labels.attach(mask as Types.IImageVolume, labelName)
     }
 
     views.setMode(views.getMode())
     ready = true
+    loader.finish()
+    showStatus(undefined)
     applySelection()
     info.textContent = "Hover a voxel. Wheel scrolls slices, left-drag windows, right-drag zooms."
   }
@@ -173,7 +205,7 @@ export default function (component: Component) {
             ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
               (label === undefined ? "" : ` | ${labelName(label)} (${label})`)
             : "outside volume"
-          popup.show(e, d?.label, selection, cur.hover)
+          popup.show(e, d?.label, selection)
         },
         leave: popup.leave,
         click: (e) => {
@@ -181,7 +213,7 @@ export default function (component: Component) {
           if (!d) return
           selection = clickedSelection(d.label)
           applySelection()
-          popup.click(e, d.label, cur.hover)
+          popup.click(e, d.label)
           setState("selected", selection)
           trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
         },
@@ -191,8 +223,11 @@ export default function (component: Component) {
   })
 
   setup().catch((err) => {
+    if (disposed) return
     console.error(err)
-    info.textContent = `Failed to load volume: ${err instanceof Error ? err.message : err}`
+    const message = err instanceof Error ? err.message : String(err)
+    showStatus(message, true)
+    info.textContent = `Failed to load: ${message}`
   })
 
   // Unmount: free the WebGL context and cached volumes, or they leak.
@@ -201,6 +236,7 @@ export default function (component: Component) {
     disposed = true
     if (holder[LIVE]?.dispose === dispose) delete holder[LIVE]
     ac.abort()
+    loader.dispose()
     labels.remove()
     destroy()
     root.remove()
