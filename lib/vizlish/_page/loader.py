@@ -10,6 +10,7 @@ from typing import Any, cast
 import yaml  # type: ignore[import-untyped]
 
 from streamlit.errors import StreamlitAPIException
+from vizlish._page import layout
 from vizlish._page.build import build, spec_error
 from vizlish._page.context import Context
 from vizlish._page.models import VERSION, Spec
@@ -19,9 +20,6 @@ from vizlish._page.views import REGISTRY
 # Keys of later versions of the spec. Naming them explains the error better than
 # "unknown key".
 _PLANNED = ("signals", "governance")
-_LAYOUT = (
-    "layout: not supported yet; views are drawn top to bottom in the order written"
-)
 _VIEW_NAME = re.compile(r"[a-z][a-z0-9_]*")
 
 
@@ -59,13 +57,17 @@ def parse(data: Any, name: str = "the page spec", root: Path | None = None) -> S
         raise spec_error(name, ["the file must be a mapping with `vizlish` and `page`"])
     data = dict(data)
     errors.extend(
-        f"{key}: not supported yet; this version reads only `vizlish`, `page`, `sources` and `views`"
+        f"{key}: not supported yet; this version reads only `vizlish`, `page`, `sources`, `views` and `layout`"
         for key in _PLANNED
         if data.pop(key, None) is not None
     )
-    if data.pop("layout", None) is not None:
-        errors.append(_LAYOUT)
+    # `build` cannot say what a misshapen layout means, so layout.py reads it.
+    raw_layout = data.pop("layout", None)
+    rows = layout.parse(raw_layout, errors) if raw_layout is not None else ()
     _check_view_names(data.get("views"), errors)
+    views = data.get("views")
+    if rows and isinstance(views, dict):
+        layout.check(rows, views, errors)
     version = data.get("vizlish")
     if version is not None and version != VERSION:
         errors.append(
@@ -75,6 +77,7 @@ def parse(data: Any, name: str = "the page spec", root: Path | None = None) -> S
     if not errors:
         # the frozen spec gets its folder once, here, as it is not a YAML key
         object.__setattr__(spec, "root", (root or Path.cwd()).resolve())  # noqa: PLC2801
+        object.__setattr__(spec, "layout", rows)  # noqa: PLC2801
         _check_data(spec, errors)
     if errors:
         raise spec_error(name, errors)

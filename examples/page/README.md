@@ -97,7 +97,7 @@ at once. These are real messages:
 | Version as a number | `page.credits.page_version: expected text, got 1.2; put it in quotes if it is text` |
 | Bad ORCID | `page.credits.authors[0]: orcid '123' should look like 0000-0002-1825-0097` |
 | Summary too long | `page: summary is 201 characters; keep it to one sentence of at most 200` |
-| A part that is not built yet | ``layout: not supported yet; views are drawn top to bottom in the order written `` |
+| A part that is not built yet | `` signals: not supported yet; this version reads only `vizlish`, `page`, `sources`, `views` and `layout` `` |
 
 Two YAML habits cause most trouble:
 
