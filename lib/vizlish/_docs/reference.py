@@ -95,6 +95,8 @@ def _walk(tp: Any, path: str, out: list[ModelDoc], tag: tuple[str, str] | None) 
     if members is not None:
         if len(members) == 1:
             _walk(members[0], path, out, tag)
+        elif _is_plain(members):
+            return  # e.g. text or a list of text: no model to describe
         else:
             for member in members:
                 _walk(member, path, out, _tag_of(member))
@@ -112,12 +114,19 @@ def _walk(tp: Any, path: str, out: list[ModelDoc], tag: tuple[str, str] | None) 
                 _walk(hints[field.name], f"{path}.{field.name}".lstrip("."), out, None)
 
 
+def _is_plain(members: list[Any]) -> bool:
+    """A union with no model in it, picked by the YAML value's shape (text or list)."""
+    return not any(dataclasses.is_dataclass(m) for m in members)
+
+
 def type_words(tp: Any) -> str:
     """A type as a researcher reads it: text, whole number, list of X, ..."""
     members = union_members(tp)
     if members is not None:
         if len(members) == 1:
             return type_words(members[0])
+        if _is_plain(members):
+            return " or ".join(type_words(m) for m in members)
         tag = _tag_of(members[0])[0]
         values = ", ".join(f"'{_tag_of(m)[1]}'" for m in members)
         return f"mapping with {tag} one of {values}"
@@ -128,12 +137,17 @@ def type_words(tp: Any) -> str:
     if origin is dict:
         return f"mapping of name to {type_words(get_args(tp)[1])}"
     if origin is tuple:
-        return f"list of {type_words(get_args(tp)[0])}"
+        item = type_words(get_args(tp)[0])
+        return f"list of ({item})" if " or " in item else f"list of {item}"
     simple = {str: "text", int: "whole number", float: "number", bool: "true/false"}
     if tp in simple:
         return simple[tp]
     if dataclasses.is_dataclass(tp):
-        return "text or mapping" if hasattr(tp, "shorthand") else "mapping"
+        shorthand = getattr(tp, "shorthand", None)
+        if shorthand is None:
+            return "mapping"
+        short = typing.get_type_hints(tp)[shorthand]
+        return f"{'list' if get_origin(short) is tuple else 'text'} or mapping"
     raise TypeError(f"unsupported type {tp!r}")  # a bug in a model
 
 
