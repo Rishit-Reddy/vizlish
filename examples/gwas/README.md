@@ -19,4 +19,5 @@ Hover an organ, or pick it from the list, to see its plots and results. Click an
 organ to pin its popup so the link can be clicked; × or Escape closes it. Organ 8
 has no Manhattan plot on purpose, to show that a missing per-organ file is skipped.
 
-How to add views and popup blocks: `lib/vizlish/_page/EXTENDING.md`.
+The direction and how the pieces link: `lib/vizlish/_page/YAML_Implementation.md`.
+How to add views and contents blocks: `lib/vizlish/_page/EXTENDING.md`.

@@ -1,5 +1,8 @@
 # Extending study.yaml
 
+New here? Read [YAML_Implementation.md](YAML_Implementation.md) first: the goal, how
+sources, views and label ids link, and the roadmap.
+
 A `study.yaml` is data. `vz.load` checks it against typed models and `vz.render`
 draws it. Researchers never write Streamlit calls; the code in this folder does.
 
