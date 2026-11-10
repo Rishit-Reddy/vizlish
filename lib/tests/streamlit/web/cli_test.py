@@ -520,6 +520,17 @@ class CliTest(unittest.TestCase):
 
         assert mock_main_run.call_args[1]["flag_options"]["server_port"] == 8502
 
+    def test_docs_command_turns_off_development_mode(self):
+        """Tests the docs app prints its real address, unless the flag is given"""
+        with patch("streamlit.web.cli._main_run") as mock_main_run:
+            self.runner.invoke(cli, ["docs"])
+            flags = mock_main_run.call_args[1]["flag_options"]
+            assert flags["global_developmentMode"] is False
+
+            self.runner.invoke(cli, ["docs", "--global.developmentMode=True"])
+            flags = mock_main_run.call_args[1]["flag_options"]
+            assert flags["global_developmentMode"] is True
+
     def test_docs_schema_prints_json_schema(self):
         """Tests docs --schema prints the study.yaml JSON Schema and runs nothing"""
         with patch("streamlit.web.cli._main_run") as mock_main_run:

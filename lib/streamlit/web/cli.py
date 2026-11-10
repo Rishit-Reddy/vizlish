@@ -299,6 +299,10 @@ def main_docs(
     if command is None:
         from vizlish import _docs
 
+        # The docs app ships prebuilt, so it never needs the frontend dev server
+        # that development mode (the default in a source checkout) points to.
+        if kwargs.get("global_developmentMode") is None:
+            kwargs["global_developmentMode"] = False
         # The app is a script, so it is run, not imported.
         _main_run(
             os.path.join(os.path.dirname(_docs.__file__), "app.py"), flag_options=kwargs
