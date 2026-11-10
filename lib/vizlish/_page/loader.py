@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -17,15 +18,34 @@ from vizlish._page.views import REGISTRY
 
 # Keys of later versions of the spec. Naming them explains the error better than
 # "unknown key".
-_PLANNED = ("signals", "layout", "governance")
+_PLANNED = ("signals", "governance")
+_LAYOUT = (
+    "layout: not supported yet; views are drawn top to bottom in the order written"
+)
+_VIEW_NAME = re.compile(r"[a-z][a-z0-9_]*")
 
 
 def _check_data(spec: Spec, errors: list[str]) -> None:
     """Check that the files the spec names exist and that its references fit."""
     check_sources(spec.sources, spec.root, errors)
     ctx = Context(spec.root, spec.sources)
-    for i, view in enumerate(spec.views):
-        REGISTRY[view.type].check(view, ctx, f"views[{i}]", errors)
+    for name, view in spec.views.items():
+        REGISTRY[view.type].check(view, ctx, f"views.{name}", errors)
+
+
+def _check_view_names(views: Any, errors: list[str]) -> None:
+    """Names are the widget keys and what other parts refer to, so keep them plain."""
+    if not isinstance(views, dict):
+        return
+    for name in views:
+        if isinstance(name, str) and _VIEW_NAME.fullmatch(name):
+            continue
+        fixed = re.sub(r"[^a-z0-9_]+", "_", str(name).lower()).strip("_")
+        hint = f"; did you mean {fixed!r}?" if _VIEW_NAME.fullmatch(fixed) else ""
+        errors.append(
+            f"views.{name}: a view name starts with a lowercase letter and then has "
+            f"only lowercase letters, digits and _{hint}"
+        )
 
 
 def parse(data: Any, name: str = "the page spec", root: Path | None = None) -> Spec:
@@ -43,6 +63,9 @@ def parse(data: Any, name: str = "the page spec", root: Path | None = None) -> S
         for key in _PLANNED
         if data.pop(key, None) is not None
     )
+    if data.pop("layout", None) is not None:
+        errors.append(_LAYOUT)
+    _check_view_names(data.get("views"), errors)
     version = data.get("vizlish")
     if version is not None and version != VERSION:
         errors.append(

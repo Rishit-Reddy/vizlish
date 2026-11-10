@@ -1,4 +1,4 @@
-"""View: the volume viewer, with an optional label picker and hover popups."""
+"""View: the volume viewer, with an optional label picker and contents shown per label."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import streamlit as st
 from vizlish import _viewer
 from vizlish._page.blocks import REGISTRY as BLOCKS
 from vizlish._page.blocks import Block
+from vizlish._page.context import selection_key, view_key
 from vizlish._page.sources import LabelsSource, VolumeSource
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ class Model:
     picker_label: str = "Region"  # the selectbox title, e.g. "Organ"
     window: tuple[float, ...] | None = None
     height: int = 620
-    popup: tuple[Block, ...] = ()
+    contents: tuple[Block, ...] = ()
 
     def __post_init__(self) -> None:
         if self.window is not None and len(self.window) != 2:
@@ -39,10 +40,10 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
     labels = ctx.sources.get(view.labels) if view.labels else None
     if view.labels and not isinstance(labels, LabelsSource):
         errors.append(f"{path}.labels: {view.labels!r} is not a labels source")
-    elif (view.picker or view.popup) and not (labels and labels.names):
-        errors.append(f"{path}: picker and popup need `labels` with a `names` table")
-    for i, block in enumerate(view.popup):
-        BLOCKS[block.type].check(block, ctx, f"{path}.popup[{i}]", errors)
+    elif (view.picker or view.contents) and not (labels and labels.names):
+        errors.append(f"{path}: picker and contents need `labels` with a `names` table")
+    for i, block in enumerate(view.contents):
+        BLOCKS[block.type].check(block, ctx, f"{path}.contents[{i}]", errors)
 
 
 def _details(view: Model, names: dict[int, str], ctx: Context) -> dict[int, Any]:
@@ -51,7 +52,7 @@ def _details(view: Model, names: dict[int, str], ctx: Context) -> dict[int, Any]
         detail: dict[str, Any] = {"name": name}
         rows: list[Any] = []
         blocks: list[Any] = []
-        for block in view.popup:
+        for block in view.contents:
             part = BLOCKS[block.type].to_detail(block, label, ctx)
             if part is None:
                 continue
@@ -67,20 +68,33 @@ def _details(view: Model, names: dict[int, str], ctx: Context) -> dict[int, Any]
     return details
 
 
-def render(view: Model, ctx: Context, key: str) -> None:
-    """Draw the viewer, preceded by the picker when asked for."""
+def render(view: Model, ctx: Context, name: str) -> None:
+    """Draw the viewer, preceded by the picker when asked for.
+
+    Whenever the selection changes (picker or click) its label id is stored under
+    ``selection_key(name)``, which is what ``ctx.selected(name)`` reads.
+    """
+    key = view_key(name)
+    chosen = selection_key(name)
     image = ctx.volume(view.image)
     overlay, names = ctx.labels(view.labels) if view.labels else (None, {})
-    by_name = {name: label for label, name in names.items()}
+    by_name = {label_name: label for label, label_name in names.items()}
     pick = f"{key}_pick"
     selected = None
-    on_click = None
+
+    def on_click() -> None:
+        """Make a click in the image the selected label (runs before the rerun)."""
+        click = st.session_state[key].get("click")
+        label = click.get("label") if click else None
+        label = label if label in names else None  # the background selects nothing
+        st.session_state[chosen] = label
+        if view.picker:
+            st.session_state[pick] = names.get(label)
+
     if view.picker:
 
-        def on_click() -> None:
-            """Make a click in the image the picked label (runs before the rerun)."""
-            click = st.session_state[key].get("click")
-            st.session_state[pick] = names.get(click.get("label")) if click else None
+        def on_pick() -> None:
+            st.session_state[chosen] = by_name.get(st.session_state[pick])
 
         picked = st.selectbox(
             view.picker_label,
@@ -88,13 +102,14 @@ def render(view: Model, ctx: Context, key: str) -> None:
             index=None,
             placeholder=_PLACEHOLDER,
             key=pick,
+            on_change=on_pick,
         )
         selected = by_name.get(picked) if picked else None
     _viewer.viewer(
         image,
         overlay,
         labels=names or None,
-        details=_details(view, names, ctx) if view.popup else None,
+        details=_details(view, names, ctx) if view.contents else None,
         selected=selected,
         window=tuple(view.window) if view.window else None,  # type: ignore[arg-type]
         on_click=on_click,

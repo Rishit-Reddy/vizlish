@@ -101,6 +101,6 @@ def render(spec: Spec) -> None:
     _heading(page)
     if page.credits:
         _credits(page.credits)
-    ctx = Context(spec.root, spec.sources)
-    for i, view in enumerate(spec.views):
-        REGISTRY[view.type].render(view, ctx, f"vz_view_{i}")
+    ctx = Context(spec.root, spec.sources, spec.views)
+    for name, view in spec.views.items():
+        REGISTRY[view.type].render(view, ctx, name)

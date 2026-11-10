@@ -125,6 +125,6 @@ class Spec:
     vizlish: int
     page: Page
     sources: dict[str, Source] = dataclasses.field(default_factory=dict)
-    views: tuple[View, ...] = ()
+    views: dict[str, View] = dataclasses.field(default_factory=dict)
     # The folder of the study.yaml, set by the loader; it is not a YAML key.
     root: Path = dataclasses.field(default_factory=Path, init=False, compare=False)

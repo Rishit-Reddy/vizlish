@@ -186,7 +186,7 @@ def test_the_spec_is_immutable() -> None:
         ),
         pytest.param(
             {**_page(), "layout": {"map": {"type": "viewer"}}},
-            "layout: not supported yet; this version reads only `vizlish`, `page`, `sources` and `views`",
+            "layout: not supported yet; views are drawn top to bottom in the order written",
             id="planned-key-is-named",
         ),
         pytest.param(

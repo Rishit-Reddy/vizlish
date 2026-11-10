@@ -50,9 +50,9 @@ def test_image_skips_a_label_without_a_file_and_omits_an_absent_caption(
 def test_image_refuses_a_path_that_escapes_the_folder(ctx: Context) -> None:
     block = image.Model("image", "../plot_{id}.jpg")
     errors: list[str] = []
-    image.check(block, ctx, "views[0].popup[0]", errors)
+    image.check(block, ctx, "views.scan.contents[0]", errors)
     assert errors == [
-        "views[0].popup[0].path: '../plot_{id}.jpg' must be a path inside the study folder"
+        "views.scan.contents[0].path: '../plot_{id}.jpg' must be a path inside the study folder"
     ]
     with pytest.raises(StreamlitAPIException):
         image.to_detail(block, 1, ctx)

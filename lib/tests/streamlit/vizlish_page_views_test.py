@@ -24,12 +24,13 @@ sources:
   links: {kind: table, path: Data/links.txt}
   mvmr: {kind: table, path: Data/mvmr.txt}
 views:
-  - type: viewer
+  scan:
+    type: viewer
     image: anatomy
     labels: organs
     picker: true
     window: [0, 800]
-    popup:
+    contents:
       - {type: image, path: "Data/plot_{id}.jpg", caption: Manhattan}
       - {type: rows, source: mvmr, columns: [MR, p]}
       - {type: link, source: links, column: url, text: Full data}
@@ -69,17 +70,18 @@ def test_the_view_union_comes_from_the_registry() -> None:
 def test_a_study_loads_with_its_sources_and_views(study: Path) -> None:
     spec = vz.load(study)
     assert set(spec.sources) == {"anatomy", "organs", "links", "mvmr"}
-    (view,) = spec.views
+    (view,) = spec.views.values()
+    assert list(spec.views) == ["scan"]
     assert view.type == "viewer"
     assert view.window == (0.0, 800.0)
-    assert [b.type for b in view.popup] == ["image", "rows", "link"]
+    assert [b.type for b in view.contents] == ["image", "rows", "link"]
     assert spec.root == study.parent.resolve()
 
 
 def test_an_unknown_view_type_gets_a_suggestion(study: Path) -> None:
     study.write_text(_STUDY.replace("type: viewer", "type: viewr"))
     assert (
-        "views[0].type: 'viewr' is not allowed; use one of 'viewer'; did you mean 'viewer'?"
+        "views.scan.type: 'viewr' is not allowed; use one of 'viewer'; did you mean 'viewer'?"
         in _problems(study)
     )
 
@@ -87,7 +89,7 @@ def test_an_unknown_view_type_gets_a_suggestion(study: Path) -> None:
 def test_an_unknown_block_type_gets_a_suggestion(study: Path) -> None:
     study.write_text(_STUDY.replace("type: rows", "type: row"))
     assert (
-        "views[0].popup[1].type: 'row' is not allowed; use one of 'image', 'link', 'rows'; did you mean 'rows'?"
+        "views.scan.contents[1].type: 'row' is not allowed; use one of 'image', 'link', 'rows'; did you mean 'rows'?"
         in _problems(study)
     )
 
@@ -111,14 +113,15 @@ def test_references_must_name_sources_of_the_right_kind(study: Path) -> None:
     )
     study.write_text(text)
     message = _problems(study)
-    assert "views[0].image: 'mvmr' is not a volume source" in message
-    assert "views[0].popup[2].source: 'nope' is not a table source" in message
+    assert "views.scan.image: 'mvmr' is not a volume source" in message
+    assert "views.scan.contents[2].source: 'nope' is not a table source" in message
 
 
 def test_the_picker_needs_label_names(study: Path) -> None:
     study.write_text(_STUDY.replace(", names: Data/names.txt", ""))
-    assert "views[0]: picker and popup need `labels` with a `names` table" in _problems(
-        study
+    assert (
+        "views.scan: picker and contents need `labels` with a `names` table"
+        in _problems(study)
     )
 
 
@@ -188,7 +191,7 @@ from vizlish import _viewer
 
 def fake(image, overlay=None, **kwargs):
     def click():
-        st.session_state["vz_view_0"] = {"click": {"label": LABEL}}
+        st.session_state["vz_view_scan"] = {"click": {"label": LABEL}}
         kwargs["on_click"]()
 
     st.button("click", on_click=click)
@@ -211,3 +214,98 @@ def test_a_click_in_the_viewer_sets_the_picker(
     app.button[0].click().run()
     assert not app.exception
     assert app.selectbox[0].value == expected
+
+
+def test_views_are_a_named_mapping_not_a_list(study: Path) -> None:
+    study.write_text(
+        _STUDY.replace("views:\n  scan:\n    type: viewer", "views:\n  - type: viewer")
+    )
+    assert "views: expected a mapping" in _problems(study)
+
+
+@pytest.mark.parametrize(
+    ("name", "hint"),
+    [
+        ("Scan", "did you mean 'scan'?"),
+        ("my scan", "did you mean 'my_scan'?"),
+        ("1st", ""),
+    ],
+)
+def test_a_view_name_must_be_plain_lowercase(study: Path, name: str, hint: str) -> None:
+    study.write_text(
+        _STUDY.replace("  scan:", f"  {name!r}:" if " " in name else f"  {name}:")
+    )
+    message = _problems(study)
+    assert f"views.{name}: a view name starts with a lowercase letter" in message
+    assert hint in message
+
+
+def test_the_old_popup_key_is_gone(study: Path) -> None:
+    study.write_text(_STUDY.replace("    contents:", "    popup:"))
+    assert "views.scan.popup: unknown key; allowed keys:" in _problems(study)
+
+
+def test_views_render_in_written_order_with_name_based_keys(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    study.write_text(
+        _STUDY.replace(
+            "views:\n  scan:",
+            "views:\n  zeta:\n    type: viewer\n    image: anatomy\n  scan:",
+        )
+    )
+    assert not _run(study).exception
+    assert [c["key"] for c in calls] == ["vz_view_zeta", "vz_view_scan"]
+
+
+_SELECTING = """
+import streamlit as st
+import vizlish as vz
+from vizlish import _viewer
+
+
+def fake(image, overlay=None, **kwargs):
+    def click():
+        st.session_state["vz_view_scan"] = {"click": {"label": LABEL}}
+        kwargs["on_click"]()
+
+    st.button("click", on_click=click)
+    st.write(f"selected={CTX.selected('scan')}")
+
+
+_viewer.viewer = fake
+spec = vz.load(FILE)
+CTX = vz._page.context.Context(spec.root, spec.sources, spec.views)
+vz.render(spec)
+"""
+
+
+@pytest.mark.parametrize(("label", "expected"), [(2, "2"), (0, "None"), (9, "None")])
+def test_a_click_sets_ctx_selected_without_a_picker(
+    study: Path, monkeypatch: pytest.MonkeyPatch, label: int, expected: str
+) -> None:
+    study.write_text(_STUDY.replace("    picker: true\n", ""))
+    monkeypatch.setattr(_viewer, "viewer", _viewer.viewer)
+    script = _SELECTING.replace("LABEL", str(label)).replace("FILE", repr(str(study)))
+    app = AppTest.from_string(script, default_timeout=30).run()
+    assert app.markdown[-1].value == "selected=None"
+    app.button[0].click().run()
+    assert not app.exception
+    assert app.markdown[-1].value == f"selected={expected}"
+
+
+def test_the_picker_sets_ctx_selected(study: Path, calls: list[dict[str, Any]]) -> None:
+    script = (
+        "import streamlit as st\nimport vizlish as vz\n"
+        f"spec = vz.load({str(study)!r})\nvz.render(spec)\n"
+        "st.write(f'selected={vz._page.context.Context(spec.root, spec.sources).selected(\"scan\")}')\n"
+    )
+    app = AppTest.from_string(script, default_timeout=30).run()
+    app.selectbox[0].select("Spleen").run()
+    assert app.markdown[-1].value == "selected=2"
+
+
+def test_the_context_gives_a_panel_the_viewers_contents(study: Path) -> None:
+    spec = vz.load(study)
+    ctx = vz._page.context.Context(spec.root, spec.sources, spec.views)
+    assert [b.type for b in ctx.views["scan"].contents] == ["image", "rows", "link"]
