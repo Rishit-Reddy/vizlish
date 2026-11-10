@@ -5417,7 +5417,7 @@ describe("App", () => {
 
         // Verify initial menu items (dev mode: Rerun visible)
         let menuLabels = getMenuLabels()
-        expect(menuLabels).toEqual(["Rerun", "Clear cache", "Print"])
+        expect(menuLabels).toEqual(["Rerun", "Clear cache"])
 
         fireWindowPostMessage({
           type: "SET_MENU_ITEMS",
@@ -5426,12 +5426,7 @@ describe("App", () => {
 
         // Verify host menu item was added in correct position
         menuLabels = getMenuLabels()
-        expect(menuLabels).toEqual([
-          "Rerun",
-          "Clear cache",
-          "Print",
-          "Fork this App",
-        ])
+        expect(menuLabels).toEqual(["Rerun", "Clear cache", "Fork this App"])
       })
     })
 

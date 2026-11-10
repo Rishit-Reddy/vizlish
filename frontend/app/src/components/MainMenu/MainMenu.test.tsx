@@ -21,7 +21,6 @@ import {
 } from "@testing-library/user-event"
 
 import { MetricsManager } from "@streamlit/app/src/MetricsManager"
-import ScreenCastRecorder from "@streamlit/app/src/util/ScreenCastRecorder"
 import {
   AUTO_THEME_NAME,
   CUSTOM_THEME_NAME,
@@ -37,13 +36,6 @@ import { Config } from "@streamlit/protobuf"
 import MainMenu, { formatDisplayVersion, Props } from "./MainMenu"
 import { getMenuLabels, openMenu } from "./mainMenuTestHelpers"
 
-// Mock ScreenCastRecorder for browser support tests
-vi.mock("@streamlit/app/src/util/ScreenCastRecorder", () => ({
-  default: {
-    isSupportedBrowser: vi.fn(() => true),
-  },
-}))
-
 const mockCopyToClipboard = vi.fn()
 vi.mock("~lib/hooks/useCopyToClipboard", () => ({
   useCopyToClipboard: () => ({
@@ -55,13 +47,10 @@ vi.mock("~lib/hooks/useCopyToClipboard", () => ({
 
 const getProps = (extend?: Partial<Props>): Props => ({
   aboutCallback: vi.fn(),
-  printCallback: vi.fn(),
   clearCacheCallback: vi.fn(),
   isServerConnected: true,
   quickRerunCallback: vi.fn(),
   hostMenuItems: [],
-  screencastCallback: vi.fn(),
-  screenCastState: "OFF",
   sendMessageToHost: vi.fn(),
   menuItems: {},
   developmentMode: true,
@@ -187,7 +176,7 @@ describe("MainMenu", () => {
 
   it("focuses disabled items when navigating (WAI-ARIA: all menuitems are focusable)", async () => {
     // Menu order (dev mode, disconnected, no theme radios in default context):
-    //   Rerun*, Auto-rerun*, Clear cache*, Print, ...
+    //   Rerun*, Auto-rerun*, Clear cache*
     // (* = disabled when server disconnected)
     const props = getProps({
       isServerConnected: false,
@@ -227,7 +216,7 @@ describe("MainMenu", () => {
 
   it("navigates through disabled items without skipping", async () => {
     // Menu order (dev mode, disconnected, no theme radios in default context):
-    //   Rerun*, Auto-rerun*, Clear cache*, Print, ...
+    //   Rerun*, Auto-rerun*, Clear cache*
     // (* = disabled when server disconnected)
     const props = getProps({
       isServerConnected: false,
@@ -415,7 +404,12 @@ describe("MainMenu", () => {
   })
 
   it("syncs focusedIndex when an item receives focus directly (e.g. mouse click)", async () => {
-    const props = getProps()
+    const props = getProps({
+      menuItems: {
+        getHelpUrl: "https://help.example.com",
+        reportABugUrl: "https://bug.example.com",
+      },
+    })
     render(<MainMenu {...props} />)
     await openMenu()
 
@@ -452,8 +446,8 @@ describe("MainMenu", () => {
     await openMenu()
 
     const menuItems = screen.getAllByRole("menuitem")
-    // developmentMode: true gives Rerun, Clear cache, Print, Record screen
-    expect(menuItems).toHaveLength(4)
+    // developmentMode: true gives Rerun, Clear cache
+    expect(menuItems).toHaveLength(2)
   })
 
   it("renders disabled items with aria-disabled", async () => {
@@ -553,7 +547,6 @@ describe("MainMenu", () => {
 
     expect(screen.getByRole("menuitem", { name: /Rerun/ })).toBeVisible()
     expect(screen.getByRole("menuitem", { name: /Clear cache/ })).toBeVisible()
-    expect(screen.getByRole("menuitem", { name: "Print" })).toBeVisible()
     expect(
       screen.getByRole("menuitem", { name: "View app source" })
     ).toBeVisible()
@@ -717,8 +710,6 @@ describe("MainMenu", () => {
     expect(
       screen.queryByRole("menuitem", { name: /Clear cache/ })
     ).not.toBeInTheDocument()
-    // Print is always visible
-    expect(screen.getByRole("menuitem", { name: "Print" })).toBeVisible()
   })
 
   it.each([
@@ -943,7 +934,7 @@ describe("MainMenu", () => {
 
     const labels = getMenuLabels()
     // getMenuLabels only captures action item labels (not toggle items)
-    expect(labels).toEqual(["Rerun", "Clear cache", "Print", "Record screen"])
+    expect(labels).toEqual(["Rerun", "Clear cache"])
 
     // Auto-rerun toggle appears between Rerun and Clear cache
     expect(
@@ -951,7 +942,7 @@ describe("MainMenu", () => {
     ).toBeVisible()
   })
 
-  it("should render About after standard items and before common items", async () => {
+  it("should render About after dev items and before common items", async () => {
     const props = getProps({
       developmentMode: true,
       menuItems: {
@@ -965,11 +956,10 @@ describe("MainMenu", () => {
 
     const labels = getMenuLabels()
     const aboutIndex = labels.indexOf("About")
-    const printIndex = labels.indexOf("Print")
+    const clearCacheIndex = labels.indexOf("Clear cache")
     const reportIndex = labels.indexOf("Report a bug")
     const getHelpIndex = labels.indexOf("Get help")
-    // About is in the same section as Print/Record, after them
-    expect(aboutIndex).toBeGreaterThan(printIndex)
+    expect(aboutIndex).toBeGreaterThan(clearCacheIndex)
     // Common items (Report a bug, Get help) follow in the next section
     expect(reportIndex).toBeGreaterThan(aboutIndex)
     expect(getHelpIndex).toBeGreaterThan(aboutIndex)
@@ -1029,81 +1019,6 @@ describe("MainMenu", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("should not render Record screen when browser does not support it", async () => {
-    // Mock isSupportedBrowser to return false
-    vi.mocked(ScreenCastRecorder.isSupportedBrowser).mockReturnValue(false)
-
-    const props = getProps()
-    render(<MainMenu {...props} />)
-    await openMenu()
-
-    const labels = getMenuLabels()
-    expect(labels).not.toContain("Record screen")
-
-    // Restore mock for other tests
-    vi.mocked(ScreenCastRecorder.isSupportedBrowser).mockReturnValue(true)
-  })
-
-  it("should render Record screen when browser supports it", async () => {
-    vi.mocked(ScreenCastRecorder.isSupportedBrowser).mockReturnValue(true)
-
-    const props = getProps()
-    render(<MainMenu {...props} />)
-    await openMenu()
-
-    const labels = getMenuLabels()
-    expect(labels).toContain("Record screen")
-  })
-
-  it("should show 'Cancel recording' with ESC shortcut when screenCastState is COUNTDOWN", async () => {
-    const props = getProps({ screenCastState: "COUNTDOWN" })
-    render(<MainMenu {...props} />)
-    await openMenu()
-
-    const labels = getMenuLabels()
-    expect(labels).toContain("Cancel recording")
-    expect(labels).not.toContain("Record screen")
-
-    const recordItem = screen.getByRole("menuitem", {
-      name: /Cancel recording/,
-    })
-    expect(recordItem).toHaveTextContent("ESC")
-  })
-
-  it("should show 'Stop recording' with ESC shortcut when screenCastState is RECORDING", async () => {
-    const props = getProps({ screenCastState: "RECORDING" })
-    render(<MainMenu {...props} />)
-    await openMenu()
-
-    const labels = getMenuLabels()
-    expect(labels).toContain("Stop recording")
-    expect(labels).not.toContain("Record screen")
-
-    const recordItem = screen.getByRole("menuitem", { name: /Stop recording/ })
-    expect(recordItem).toHaveTextContent("ESC")
-  })
-
-  it("should not show ESC shortcut when screenCastState is OFF", async () => {
-    const props = getProps({ screenCastState: "OFF" })
-    render(<MainMenu {...props} />)
-    await openMenu()
-
-    const recordItem = screen.getByRole("menuitem", { name: /Record screen/ })
-    expect(recordItem).not.toHaveTextContent("ESC")
-  })
-
-  it("should style recording menu item with recording state", async () => {
-    const props = getProps({ screenCastState: "RECORDING" })
-    render(<MainMenu {...props} />)
-    await openMenu()
-
-    // The menu item should exist with the recording label
-    const recordingItem = screen.getByRole("menuitem", {
-      name: /Stop recording/,
-    })
-    expect(recordingItem).toBeVisible()
-  })
-
   it("should not call callback when clicking disabled item", async () => {
     const props = getProps({ isServerConnected: false })
     render(<MainMenu {...props} />)
@@ -1118,23 +1033,18 @@ describe("MainMenu", () => {
     expect(props.quickRerunCallback).not.toHaveBeenCalled()
   })
 
-  it("should show recording indicator when recording", () => {
-    const props = getProps({ screenCastState: "RECORDING" })
-    render(<MainMenu {...props} />)
+  it.each(["Print", "Record screen"])(
+    "does not render the %s item",
+    async label => {
+      render(<MainMenu {...getProps()} />)
+      await openMenu()
 
-    expect(
-      screen.getByTestId("stMainMenuRecordingIndicator")
-    ).toBeInTheDocument()
-  })
-
-  it("should not show recording indicator when not recording", () => {
-    const props = getProps({ screenCastState: "OFF" })
-    render(<MainMenu {...props} />)
-
-    expect(
-      screen.queryByTestId("stMainMenuRecordingIndicator")
-    ).not.toBeInTheDocument()
-  })
+      expect(screen.getByRole("menuitem", { name: /Rerun/ })).toBeVisible()
+      expect(
+        screen.queryByRole("menuitem", { name: label })
+      ).not.toBeInTheDocument()
+    }
+  )
 
   describe("Theme radio items", () => {
     // Create a fake auto theme for testing
@@ -1406,8 +1316,8 @@ describe("MainMenu", () => {
 
       // menuitemradio items should not be counted by getAllByRole("menuitem")
       const actionItems = screen.getAllByRole("menuitem")
-      // developmentMode: true gives Rerun, Clear cache, Print, Record screen
-      expect(actionItems).toHaveLength(4)
+      // developmentMode: true gives Rerun, Clear cache
+      expect(actionItems).toHaveLength(2)
 
       // Radio items should be counted separately
       const radioItems = screen.getAllByRole("menuitemradio")

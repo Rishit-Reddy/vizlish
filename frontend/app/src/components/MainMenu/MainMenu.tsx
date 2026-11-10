@@ -31,9 +31,7 @@ import { MoreVert } from "@emotion-icons/material-rounded"
 import { FloatingPortal } from "@floating-ui/react"
 import { getLogger } from "loglevel"
 
-import type { Steps } from "@streamlit/app/src/hocs/withScreencast/withScreencast"
 import { MetricsManager } from "@streamlit/app/src/MetricsManager"
-import ScreenCastRecorder from "@streamlit/app/src/util/ScreenCastRecorder"
 import {
   BaseButton,
   BaseButtonKind,
@@ -64,7 +62,6 @@ import {
   StyledMenuVersionFooter,
   StyledMenuVersionRow,
   StyledMenuVersionText,
-  StyledRecordingIndicator,
   StyledThemeRadioGroup,
   StyledThemeRadioIcon,
   StyledThemeRadioItem,
@@ -73,11 +70,6 @@ import { buildThemeSection } from "./themeSection"
 import ToggleItemRow from "./ToggleItemRow"
 
 const LOG = getLogger("MainMenu")
-
-const SCREENCAST_LABEL: { [s: string]: string } = {
-  COUNTDOWN: "Cancel recording",
-  RECORDING: "Stop recording",
-}
 
 /**
  * Strips the date digits from nightly `.devXXXXXXXX` version suffixes
@@ -111,16 +103,8 @@ export interface Props {
   /** Clear the cache. */
   clearCacheCallback: () => void
 
-  /** Show the screen recording dialog. */
-  screencastCallback: () => void
-
   /** Show the About dialog. */
   aboutCallback: () => void
-
-  /** Open the Print Dialog, if the app is in iFrame first open a new tab with app URL */
-  printCallback: () => void
-
-  screenCastState: Steps
 
   hostMenuItems: IMenuItem[]
 
@@ -154,7 +138,6 @@ interface MenuActionItem {
   label: string
   onClick: () => void
   disabled?: boolean
-  isRecording?: boolean
   shortcut?: string
 }
 
@@ -200,13 +183,10 @@ function isToggleItem(item: MenuItem): item is MenuToggleItem {
 interface BuildMenuDataOptions {
   isServerConnected: boolean
   developmentMode: boolean
-  screenCastState: Steps
   menuItems: PageConfig.MenuItems.$Properties | null | undefined
   hostMenuItems: IMenuItem[]
   quickRerunCallback: () => void
   clearCacheCallback: () => void
-  printCallback: () => void
-  screencastCallback: () => void
   aboutCallback: () => void
   sendMessageToHost: (message: IGuestToHostMessage) => void
   isMinimalMode: boolean
@@ -229,7 +209,7 @@ interface BuildMenuDataOptions {
  *   --- divider ---
  *   Section 2: Clear cache (dev mode only)
  *   --- divider ---
- *   Section 3: Print, Record screen, About
+ *   Section 3: About
  *   --- divider ---
  *   Section 4: Report a bug, Get help, Host items
  *
@@ -242,13 +222,10 @@ interface BuildMenuDataOptions {
 function buildMenuData({
   isServerConnected,
   developmentMode,
-  screenCastState,
   menuItems,
   hostMenuItems,
   quickRerunCallback,
   clearCacheCallback,
-  printCallback,
-  screencastCallback,
   aboutCallback,
   sendMessageToHost,
   isMinimalMode,
@@ -272,12 +249,6 @@ function buildMenuData({
   }
 
   // Normal mode: all sections
-  const standardItems = buildStandardItems(
-    screenCastState,
-    printCallback,
-    screencastCallback
-  )
-
   return [
     themeSection,
     buildDevItems(
@@ -294,7 +265,7 @@ function buildMenuData({
       clearCacheCallback,
       isServerDisconnected
     ),
-    [...standardItems, ...aboutItem],
+    aboutItem,
     commonItems,
   ]
 }
@@ -373,37 +344,6 @@ function buildClearCacheItem(
       shortcut: "C",
     },
   ]
-}
-
-/** Standard items: Print, Record screen */
-function buildStandardItems(
-  screenCastState: Steps,
-  printCallback: () => void,
-  screencastCallback: () => void
-): MenuSection {
-  const items: MenuSection = [
-    {
-      type: "action",
-      key: "print",
-      label: "Print",
-      onClick: printCallback,
-    },
-  ]
-
-  if (ScreenCastRecorder.isSupportedBrowser()) {
-    const screencastLabel =
-      SCREENCAST_LABEL[screenCastState] || "Record screen"
-    items.push({
-      type: "action",
-      key: "recordScreencast",
-      label: screencastLabel,
-      onClick: screencastCallback,
-      isRecording: Boolean(SCREENCAST_LABEL[screenCastState]),
-      shortcut: SCREENCAST_LABEL[screenCastState] ? "ESC" : undefined,
-    })
-  }
-
-  return items
 }
 
 /**
@@ -536,7 +476,6 @@ const MenuItemRow = memo(function MenuItemRow({
       role="menuitem"
       aria-disabled={item.disabled || undefined}
       tabIndex={tabIndex}
-      isRecording={item.isRecording}
       data-testid={`stMainMenuItem-${item.key}`}
     >
       <StyledMenuItemContent>
@@ -870,15 +809,12 @@ function MainMenu(props: Readonly<Props>): ReactElement | null {
   const {
     isServerConnected,
     developmentMode,
-    screenCastState,
     menuItems,
     hostMenuItems,
     toolbarMode,
     metricsMgr,
     quickRerunCallback,
     clearCacheCallback,
-    printCallback,
-    screencastCallback,
     aboutCallback,
     sendMessageToHost,
     runOnSave,
@@ -908,13 +844,10 @@ function MainMenu(props: Readonly<Props>): ReactElement | null {
       buildMenuData({
         isServerConnected,
         developmentMode,
-        screenCastState,
         menuItems,
         hostMenuItems,
         quickRerunCallback,
         clearCacheCallback,
-        printCallback,
-        screencastCallback,
         aboutCallback,
         sendMessageToHost,
         isMinimalMode,
@@ -927,13 +860,10 @@ function MainMenu(props: Readonly<Props>): ReactElement | null {
     [
       isServerConnected,
       developmentMode,
-      screenCastState,
       menuItems,
       hostMenuItems,
       quickRerunCallback,
       clearCacheCallback,
-      printCallback,
-      screencastCallback,
       aboutCallback,
       sendMessageToHost,
       isMinimalMode,
@@ -1031,9 +961,6 @@ function MainMenu(props: Readonly<Props>): ReactElement | null {
         >
           <Icon content={MoreVert} size="lg" />
         </BaseButton>
-        {screenCastState === "RECORDING" && (
-          <StyledRecordingIndicator data-testid="stMainMenuRecordingIndicator" />
-        )}
       </StyledMainMenuContainer>
       {isMenuOpen && (
         <FloatingPortal>
