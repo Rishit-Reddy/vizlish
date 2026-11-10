@@ -102,7 +102,7 @@ Built on this foundation, independently (details in [EXTENDING.md](EXTENDING.md)
 | A. Layout grid | `layout:` rows and columns, widths, stacking, overflow errors |
 | B. Contents panel | `type: panel, of: scan`, the clicked organ's contents beside or under the viewer |
 | C. Hover and click modes | `hover: name \| contents \| none`, `click: popup \| panel \| none` |
-| D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
+| D. Orientations (built) | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
 | Coloured result maps | Scalar maps with a colour map, layer switch, legend (study 1 and 3) |
 | Facets | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts | Forest and line (age curves) from a long table (study 2) |

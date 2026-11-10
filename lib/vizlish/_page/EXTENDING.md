@@ -82,10 +82,10 @@ Viewer side, only if the viewer can't draw it yet:
 - Only aggregates go in a study folder. Per-subject data never does.
 - Small modules, one test file per module. Run only the related tests.
 
-## Open work (four independent items, built on this foundation)
+## Open work (three independent items, built on this foundation)
 
-Each can be built and reviewed alone. C and D both add `vz.viewer` parameters: keep them in
-separate commits; otherwise they do not overlap.
+Each can be built and reviewed alone. D (orientations) is built: a viewer's `orientations` and
+`start` pass through `vz.viewer` to `viewer/src/views.ts`; C adds its parameters next to them.
 
 ### A. Layout grid
 
@@ -119,14 +119,6 @@ separate commits; otherwise they do not overlap.
 - **Files:** `views/viewer.py` (fields, checks, pass on), `lib/vizlish/_viewer.py` (new parameter), `viewer/src/popup.ts`.
 - **Errors:** `hover: contents` or `click: popup` without `contents`; `click: panel` with no panel view whose `of` is this view (needs B).
 - **Tests:** model and check tests, `vizlish_viewer_test.py` for the parameter, `popup.test.ts`.
-
-### D. Orientations
-
-- **Goal:** choose the slice orientations offered and the first one shown.
-- **YAML:** `orientations: [axial, coronal, sagittal, three-up]` (the buttons offered), `start: axial`.
-- **Files:** `views/viewer.py`, `lib/vizlish/_viewer.py` (new parameter), `viewer/src/views.ts`.
-- **Errors:** unknown orientation (did you mean), duplicates, `start` not in `orientations`, empty list.
-- **Tests:** model and check tests, `vizlish_viewer_test.py`, `views.test.ts`.
 
 ### Other open items
 

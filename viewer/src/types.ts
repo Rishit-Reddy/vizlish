@@ -1,4 +1,5 @@
 import type { HoverIndex } from "./labels"
+import type { Orientation } from "./views"
 
 export interface ViewerData {
   base_url: string
@@ -6,6 +7,8 @@ export interface ViewerData {
   labels?: Record<string, string> // label value -> display name
   window?: [number, number] // initial display range [lower, upper], e.g. CT HU
   selected?: number | null // show only this label and scroll to it; null shows all
+  orientations?: Orientation[] // the orientation buttons offered, in order
+  start?: Orientation // the orientation shown first
   hover?: HoverIndex | null // where to fetch what the hover popup shows, per label
 }
 

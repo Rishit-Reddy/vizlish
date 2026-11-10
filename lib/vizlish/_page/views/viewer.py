@@ -30,12 +30,21 @@ class Model:
     window: tuple[float, ...] | None = (
         None  # two numbers, [lower, upper], for the display intensity range
     )
+    orientations: tuple[_viewer.Orientation, ...] = (
+        _viewer.ORIENTATIONS  # buttons offered, in order; three-up: all three side by side
+    )
+    start: _viewer.Orientation | None = (
+        None  # the orientation shown first; the first of `orientations` when left out
+    )
     height: int = 620  # the viewer's height in pixels
     contents: tuple[Block, ...] = ()  # what to show for the selected label, in order
 
     def __post_init__(self) -> None:
         if self.window is not None and len(self.window) != 2:
             raise ValueError("window takes two numbers, [lower, upper]")
+        problem = _viewer.orientation_problem(self.orientations, self.start)
+        if problem:
+            raise ValueError(problem)
 
 
 def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
@@ -118,6 +127,8 @@ def render(view: Model, ctx: Context, name: str) -> None:
         details=_details(view, names, ctx) if view.contents else None,
         selected=selected,
         window=tuple(view.window) if view.window else None,  # type: ignore[arg-type]
+        orientations=view.orientations,
+        start=view.start,
         on_click=on_click,
         key=key,
         height=view.height,
