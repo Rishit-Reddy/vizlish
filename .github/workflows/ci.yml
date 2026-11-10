@@ -58,11 +58,7 @@ jobs:
         run: make python-types
       - name: Python tests for our modules
         run: >-
-          uv run pytest lib/tests/streamlit/vizlish_viewer_test.py
-          lib/tests/streamlit/vizlish_page_build_test.py
-          lib/tests/streamlit/vizlish_page_load_test.py
-          lib/tests/streamlit/vizlish_page_models_test.py
-          lib/tests/streamlit/vizlish_page_render_test.py
+          uv run pytest lib/tests/streamlit/vizlish_*_test.py
           lib/tests/streamlit/gwas_hover_example_test.py
           lib/tests/streamlit/brain_example_test.py
           lib/tests/streamlit/t2d_example_test.py

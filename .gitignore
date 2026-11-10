@@ -143,3 +143,7 @@ python_cache_key.md5
 /lib/vizlish/viewer_dist/*
 !/lib/vizlish/viewer_dist/.gitkeep
 /viewer/node_modules/
+
+# examples/gwas: synthetic data written by make_fake_data.py
+examples/gwas/Volumes/
+examples/gwas/Organwise_Data/
