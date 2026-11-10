@@ -108,6 +108,12 @@ export function createPopup(
   return {
     hide,
     show,
+    // A ready-made popup that follows the pointer (e.g. a heatmap value), or none.
+    showHover(e: MouseEvent, hover: Hover | undefined) {
+      if (!hover) return hide()
+      hovered = undefined
+      draw(e, hover, false)
+    },
     // Pointer left the viewport: a pinned popup stays.
     leave: () => pinned === null && hide(),
     // A click on `label`: pin its popup at the click, or unpin (see pinAfterClick).
