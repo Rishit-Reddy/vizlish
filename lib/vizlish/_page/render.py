@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import streamlit as st
+from vizlish._page import layout
 from vizlish._page.context import Context
 from vizlish._page.views import REGISTRY
 
@@ -79,7 +80,7 @@ def _heading(page: Page) -> None:
 
 
 def render(spec: Spec, *, page_config: bool = True) -> None:
-    """Draw a page from a checked spec: title, subtitle, summary, the credits drawer and then each view.
+    """Draw a page from a checked spec: title, subtitle, summary, the credits drawer and then the views.
 
     This sets the browser tab's title and icon, so call it before any other
     Vizlish command.
@@ -105,6 +106,10 @@ def render(spec: Spec, *, page_config: bool = True) -> None:
     _heading(page)
     if page.credits:
         _credits(page.credits)
-    ctx = Context(spec.root, spec.sources, spec.views)
-    for name, view in spec.views.items():
+    ctx = Context(spec.root, spec.sources, spec.views, spec.layout)
+
+    def draw(name: str) -> None:
+        view = spec.views[name]
         REGISTRY[view.type].render(view, ctx, name)
+
+    layout.render(spec.layout, list(spec.views), draw)

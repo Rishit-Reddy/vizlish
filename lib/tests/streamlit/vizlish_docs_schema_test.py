@@ -22,7 +22,7 @@ def test_schema_shape():
 def test_tagged_unions_are_one_of_with_const_tags():
     source = schema.schema()["properties"]["sources"]["additionalProperties"]
     kinds = [m["properties"]["kind"]["const"] for m in source["oneOf"]]
-    assert kinds == ["volume", "labels", "table"]
+    assert kinds == ["volume", "labels", "table", "map", "colormap"]
 
 
 def test_shorthand_models_accept_text():
@@ -35,7 +35,7 @@ def test_licence_alias_is_allowed():
     assert "licence" in credits_schema["properties"]
 
 
-@pytest.mark.parametrize("study", ["gwas", "page"])
+@pytest.mark.parametrize("study", ["gwas", "page", "t2d_organ", "t2d_voxel"])
 def test_examples_validate(study):
     jsonschema = pytest.importorskip("jsonschema")
     data = yaml.safe_load((_ROOT / "examples" / study / "study.yaml").read_text())

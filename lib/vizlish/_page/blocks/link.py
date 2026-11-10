@@ -1,10 +1,11 @@
-"""Popup block: a link whose address comes from a table column."""
+"""Contents block: a link whose address comes from a table column."""
 
 from __future__ import annotations
 
 import dataclasses
 from typing import TYPE_CHECKING, Any, Literal
 
+import streamlit as st
 from vizlish._page.sources import TableSource
 
 if TYPE_CHECKING:
@@ -30,3 +31,10 @@ def to_detail(block: Model, label_id: int, ctx: Context) -> dict[str, Any] | Non
     """The link block for one label, or ``None`` when its row has no address."""
     href = ctx.table(block.source).get(label_id, {}).get(block.column)
     return {"type": "link", "href": href, "text": block.text} if href else None
+
+
+def to_streamlit(block: Model, label_id: int, ctx: Context) -> None:
+    """Draw the label's link on the page; nothing when its row has no address."""
+    detail = to_detail(block, label_id, ctx)
+    if detail:
+        st.link_button(block.text, detail["href"])

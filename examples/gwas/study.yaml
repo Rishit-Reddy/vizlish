@@ -2,7 +2,7 @@ vizlish: 1
 page:
   title: {text: Organ volume GWAS, icon: "🧬"}
   subtitle: Synthetic example in the lab's folder layout, made-up numbers
-  summary: Hover or pick an organ to see its Manhattan plot, Mendelian randomisation result and a link to the full GWAS data.
+  summary: Pick or click an organ to see its Manhattan plot and Mendelian randomisation result.
   credits:
     authors: [Ada Example]
     license: CC-BY-4.0

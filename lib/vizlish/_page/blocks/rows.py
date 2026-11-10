@@ -1,10 +1,11 @@
-"""Popup block: columns of a table row, shown as the popup's label/value rows."""
+"""Contents block: columns of a table row, shown as label and value rows."""
 
 from __future__ import annotations
 
 import dataclasses
 from typing import TYPE_CHECKING, Any, Literal
 
+import streamlit as st
 from vizlish._page.sources import TableSource
 
 if TYPE_CHECKING:
@@ -31,3 +32,17 @@ def to_detail(block: Model, label_id: int, ctx: Context) -> dict[str, Any] | Non
     if row is None:
         return None
     return {"rows": [[c, row[c]] for c in block.columns if c in row]}
+
+
+def to_streamlit(block: Model, label_id: int, ctx: Context) -> None:
+    """Draw the label's values as a two-column table; nothing when it has no row."""
+    detail = to_detail(block, label_id, ctx)
+    if detail and detail["rows"]:
+        st.dataframe(
+            {
+                "Measure": [name for name, _ in detail["rows"]],
+                "Value": [value for _, value in detail["rows"]],
+            },
+            hide_index=True,
+            width="stretch",
+        )

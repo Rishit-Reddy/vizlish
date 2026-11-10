@@ -88,7 +88,7 @@ views:                      # 3. what is shown, by name, top to bottom
 | Server-hosted pages | Big scans stay on the lab's server; static export later |
 | Views are named | So a layout and a panel can refer to them |
 | `contents`, not `popup` | The same blocks show in the hover popup and the click panel |
-| Hover shows only the name (default, work item C) | Dense CTs: know what you point at, click for details |
+| Hover shows only the name (default); contents go on the page | Dense CTs: know what you point at, click for details |
 | Join by label id | Matches the lab's files (`..._XX.jpg`, id columns) |
 | One module per `type` (views, blocks; Python and TypeScript) | People can work in parallel without touching the same files |
 | Streamlit code is not cut before release | Hidden from researchers is enough; delete in safe batches later |
@@ -99,11 +99,11 @@ Built on this foundation, independently (details in [EXTENDING.md](EXTENDING.md)
 
 | Item | Adds |
 |---|---|
-| A. Layout grid | `layout:` rows and columns, widths, stacking, overflow errors |
-| B. Contents panel | `type: panel, of: scan`, the clicked organ's contents beside or under the viewer |
+| A. Layout grid | Built: `layout:` rows of up to 4 views with widths. Not yet: stacking views in one cell |
+| B. Contents panel | Built: a viewer's contents show under it by default; `type: panel, of: scan` places them elsewhere; `hover: contents` puts them in the popup |
 | C. Hover and click modes | `hover: name \| contents \| none`, `click: popup \| panel \| none` |
 | D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
-| Coloured result maps | Scalar maps with a colour map, layer switch, legend (study 1 and 3) |
+| Coloured result maps | Built: `kind: map` + `kind: colormap` sources, a viewer's `map:`, opacity, legend (`examples/t2d_voxel/`). Not yet: layer switch |
 | Facets | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts | Forest and line (age curves) from a long table (study 2) |
 | Supervoxels | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |

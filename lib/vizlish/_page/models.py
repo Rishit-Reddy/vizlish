@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import ClassVar
 
+from vizlish._page.layout import Row  # noqa: TC001
 from vizlish._page.sources import Source  # noqa: TC001
 from vizlish._page.views import View  # noqa: TC001
 
@@ -130,5 +131,8 @@ class Spec:
     views: dict[str, View] = dataclasses.field(
         default_factory=dict
     )  # what is shown, top to bottom; names are lowercase letters, digits, _
+    layout: tuple[
+        Row, ...
+    ] = ()  # rows of views side by side; without it views are stacked
     # The folder of the study.yaml, set by the loader; it is not a YAML key.
     root: Path = dataclasses.field(default_factory=Path, init=False, compare=False)

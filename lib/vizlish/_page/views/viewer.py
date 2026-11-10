@@ -1,4 +1,4 @@
-"""View: the volume viewer, with an optional label picker and contents shown per label."""
+"""View: the volume viewer, with labels (picker, contents per label) or a result map."""
 
 from __future__ import annotations
 
@@ -10,7 +10,13 @@ from vizlish import _viewer
 from vizlish._page.blocks import REGISTRY as BLOCKS
 from vizlish._page.blocks import Block
 from vizlish._page.context import selection_key, view_key
-from vizlish._page.sources import LabelsSource, VolumeSource
+from vizlish._page.sources import (
+    ColormapSource,
+    LabelsSource,
+    MapSource,
+    VolumeSource,
+)
+from vizlish._page.views import panel
 
 if TYPE_CHECKING:
     from vizlish._page.context import Context
@@ -18,15 +24,34 @@ if TYPE_CHECKING:
 _PLACEHOLDER = "Pick one"
 
 
+def _empty_text(picker_label: str) -> str:
+    """The hint under a viewer with nothing selected, e.g. "Pick or click an organ ..."."""
+    thing = picker_label.lower()
+    article = "an" if thing[:1] in "aeiou" else "a"
+    return f"Pick or click {article} {thing} to see its details."
+
+
 @dataclasses.dataclass(frozen=True)
 class Model:
-    """A 3D volume viewer, optionally with a label picker and contents shown per label."""
+    """A 3D volume viewer, with labels (a picker, contents per label) or a result map."""
 
     type: Literal["viewer"]  # selects this view type
     image: str  # a volume source
+    title: str | None = None  # a heading above the viewer, e.g. "Male"
     labels: str | None = None  # a labels source
+    map: str | None = (
+        None  # a map source drawn as a heatmap over the image; not with `labels`
+    )
+    colormap: str | None = (
+        None  # a colormap source for `map`; blue-white-red without one
+    )
+    opacity: float = 1.0  # the map's starting opacity, 0 to 1; a slider changes it
+    legend: bool = True  # whether to draw the map's colour bar under the viewer
     picker: bool = False  # a selectbox of label names, in step with the viewer
     picker_label: str = "Region"  # the selectbox title, e.g. "Organ"
+    hover: Literal["name", "contents"] = (
+        "name"  # what hovering a label shows: its name, or also its contents in a popup
+    )
     window: tuple[float, ...] | None = (
         None  # two numbers, [lower, upper], for the display intensity range
     )
@@ -36,6 +61,8 @@ class Model:
     def __post_init__(self) -> None:
         if self.window is not None and len(self.window) != 2:
             raise ValueError("window takes two numbers, [lower, upper]")
+        if not 0 <= self.opacity <= 1:
+            raise ValueError(f"opacity is {self.opacity:g}; use a number from 0 to 1")
 
 
 def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
@@ -50,6 +77,20 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
         errors.append(f"{path}: picker and contents need `labels` with a `names` table")
     for i, block in enumerate(view.contents):
         BLOCKS[block.type].check(block, ctx, f"{path}.contents[{i}]", errors)
+    _check_map(view, ctx, path, errors)
+
+
+def _check_map(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
+    if view.map and not isinstance(ctx.sources.get(view.map), MapSource):
+        errors.append(f"{path}.map: {view.map!r} is not a map source")
+    if view.map and view.labels:
+        errors.append(f"{path}: a viewer shows `labels` or a `map`, not both")
+    if view.colormap and not view.map:
+        errors.append(f"{path}.colormap: only used with `map`; add one or delete this")
+    elif view.colormap and not isinstance(
+        ctx.sources.get(view.colormap), ColormapSource
+    ):
+        errors.append(f"{path}.colormap: {view.colormap!r} is not a colormap source")
 
 
 def _details(view: Model, names: dict[int, str], ctx: Context) -> dict[int, Any]:
@@ -78,7 +119,9 @@ def render(view: Model, ctx: Context, name: str) -> None:
     """Draw the viewer, preceded by the picker when asked for.
 
     Whenever the selection changes (picker or click) its label id is stored under
-    ``selection_key(name)``, which is what ``ctx.selected(name)`` reads.
+    ``selection_key(name)``, which is what ``ctx.selected(name)`` reads. The
+    selected label's ``contents`` are drawn under the viewer, unless a ``panel``
+    view shows them elsewhere or ``hover: contents`` puts them in the popup.
     """
     key = view_key(name)
     chosen = selection_key(name)
@@ -97,6 +140,11 @@ def render(view: Model, ctx: Context, name: str) -> None:
         if view.picker:
             st.session_state[pick] = names.get(label) if label is not None else None
 
+    if view.title:
+        st.subheader(view.title)
+    if view.map:
+        _heatmap(view, view.map, ctx, image, key)
+        return
     if view.picker:
 
         def on_pick() -> None:
@@ -115,10 +163,34 @@ def render(view: Model, ctx: Context, name: str) -> None:
         image,
         overlay,
         labels=names or None,
-        details=_details(view, names, ctx) if view.contents else None,
+        details=_details(view, names, ctx)
+        if view.contents and view.hover == "contents"
+        else None,
         selected=selected,
         window=tuple(view.window) if view.window else None,  # type: ignore[arg-type]
         on_click=on_click,
+        key=key,
+        height=view.height,
+    )
+    if view.contents and view.hover == "name" and not panel.has_panel(ctx, name):
+        panel.draw(
+            ctx, name, _empty_text(view.picker_label), panel.plots_per_row(ctx, name)
+        )
+
+
+def _heatmap(view: Model, map_name: str, ctx: Context, image: Any, key: str) -> None:
+    """The image with the result map on top; a map has no labels, so nothing to select."""
+    source = ctx.map(map_name)
+    _viewer.viewer(
+        image,
+        ctx.path(source.path),
+        window=tuple(view.window) if view.window else None,  # type: ignore[arg-type]
+        overlay_type="heatmap",
+        colormap=ctx.colormap(view.colormap) if view.colormap else None,
+        overlay_nodata=source.nodata,
+        overlay_label=source.label,
+        overlay_opacity=view.opacity,
+        show_legend=view.legend,
         key=key,
         height=view.height,
     )

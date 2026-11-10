@@ -1,4 +1,5 @@
-"""Popup blocks. Each module has a ``Model``, a ``check`` and a ``to_detail``.
+"""Contents blocks. Each module has a ``Model``, a ``check``, a ``to_detail`` (for the
+hover popup) and a ``to_streamlit`` (for a panel on the page).
 
 Adding a block means adding a module here and one line below.
 """
