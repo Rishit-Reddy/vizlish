@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 import vizlish as vz
 
+from streamlit.errors import StreamlitValueError
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -39,7 +41,7 @@ def summarise(
     from the caller.
     """
     if ci not in _Z:
-        raise vz.errors.StreamlitValueError("ci", [str(k) for k in _Z])
+        raise StreamlitValueError("ci", [str(k) for k in _Z])
 
     binned = data.copy()
     binned[x] = (binned[x] // bin) * bin if bin else binned[x]

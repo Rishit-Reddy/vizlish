@@ -42,8 +42,11 @@ implementation is still the `streamlit` package.
 
 Done:
 - Distribution name: `pip install vizlish` (`lib/pyproject.toml`)
-- Import name: `import vizlish as vz`. `lib/vizlish/__init__.py` re-exports
-  `streamlit`, so `import streamlit as st` keeps working too.
+- Import name: `import vizlish as vz`. `lib/vizlish/__init__.py` re-exports only
+  the Streamlit commands Vizlish supports (text, layout, the common widgets,
+  dataframes, Vega-Lite charts, state, caching, components) plus `load`, `render`
+  and `viewer`; the rest stay hidden from `vz`. `import streamlit as st` keeps
+  working and still has every command.
 - CLI: `vizlish run app.py` (`streamlit run` is kept for upstream docs and tests)
 - Browser tab title (`frontend/app/index.html`, `frontend/app/src/util/AppNavigation.ts`)
 - README, NOTICE, repository name
