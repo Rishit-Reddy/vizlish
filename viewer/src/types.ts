@@ -1,3 +1,4 @@
+import type { ColormapFile } from "./heatmap"
 import type { HoverIndex } from "./labels"
 import type { Orientation } from "./views"
 
@@ -6,6 +7,15 @@ export interface ViewerData {
   mask_url?: string
   labels?: Record<string, string> // label value -> display name
   window?: [number, number] // initial display range [lower, upper], e.g. CT HU
+  overlay_type?: "segmentation" | "heatmap" | null // how to draw the overlay; null means segmentation
+  overlay_window?: [number, number] | null // heatmap display range, e.g. [0.88, 1.12]
+  overlay_center?: number | null // neutral heatmap value, drawn white (default 1.0, for odds ratios)
+  show_legend?: boolean // draw this viewer's own colour bar in heatmap mode
+  overlay_opacity?: number // starting heatmap opacity, 0-1; the "Overlay" slider changes it
+  overlay_opacity_curve?: number // opacity slider response; 1 = no bend
+  overlay_nodata?: number | null // heatmap value meaning "no data" (transparent)
+  colormap?: ColormapFile | null // heatmap colour map read from a file; null uses the built-in scale
+  overlay_label?: string | null // what a heatmap value means, shown with it on hover
   selected?: number | null // show only this label and scroll to it; null shows all
   orientations?: Orientation[] // the orientation buttons offered, in order
   start?: Orientation // the orientation shown first

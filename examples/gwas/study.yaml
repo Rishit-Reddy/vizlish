@@ -2,7 +2,7 @@ vizlish: 1
 page:
   title: {text: Organ volume GWAS, icon: "🧬"}
   subtitle: Synthetic example in the lab's folder layout, made-up numbers
-  summary: Hover or pick an organ to see its Manhattan plot, Mendelian randomisation result and a link to the full GWAS data.
+  summary: Pick or click an organ to see its Manhattan plot and Mendelian randomisation result.
   credits:
     authors: [Ada Example]
     license: CC-BY-4.0
@@ -30,9 +30,7 @@ views:
       - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg", caption: Manhattan plot}
       - {type: image, path: "Organwise_Data/MendRand_Forest_plot_{id}.jpg", caption: Mendelian randomisation}
       - {type: rows, source: mvmr, columns: [MR, p]}
-  plain:
-    type: viewer
-    image: anatomy
+  details: {type: panel, of: scan, empty: Pick an organ or click one in the scan.}
 
 layout:
-  - {columns: [scan, plain], widths: [2, 1]}
+  - {columns: [scan, details], widths: [2, 1]}

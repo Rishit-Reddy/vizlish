@@ -158,6 +158,111 @@ def test_viewer_registers_the_selection_as_state(
     assert callable(mounted["on_click_change"])
 
 
+def test_viewer_passes_heatmap_settings(mounted: dict[str, Any], volume: Path) -> None:
+    """The heatmap settings reach the browser as given."""
+    vz.viewer(
+        volume,
+        volume,
+        overlay_type="heatmap",
+        overlay_window=(0.9, 1.1),
+        overlay_center=1.0,
+        show_legend=False,
+        overlay_opacity=0.5,
+        overlay_opacity_curve=8.0,
+        overlay_nodata=-9999.0,
+        overlay_label="Odds ratio for T2D",
+    )
+    data = mounted["data"]
+    assert data["overlay_type"] == "heatmap"
+    assert data["overlay_window"] == [0.9, 1.1]
+    assert data["overlay_center"] == 1.0
+    assert data["show_legend"] is False
+    assert data["overlay_opacity"] == 0.5
+    assert data["overlay_opacity_curve"] == 8.0
+    assert data["overlay_nodata"] == -9999.0
+    assert data["overlay_label"] == "Odds ratio for T2D"
+
+
+def test_viewer_defaults_to_a_segmentation_overlay(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Without overlay_type the viewer draws labels, as before."""
+    vz.viewer(volume, volume)
+    assert mounted["data"]["overlay_type"] is None
+    assert mounted["data"]["overlay_window"] is None
+    assert mounted["data"]["colormap"] is None
+
+
+def test_viewer_reads_a_colormap_file(
+    mounted: dict[str, Any], volume: Path, tmp_path: Path
+) -> None:
+    """A colour map file reaches the browser as its name, units, neutral and stops."""
+    path = tmp_path / "or.txt"
+    path.write_text(
+        "# name: Odds ratio\n# units: odds ratio\n# kind: diverging\n# neutral: 1.0\n"
+        "value,r,g,b\n0.88,0,0,140\n1,255,255,255\n1.12,115,0,0\n",
+        encoding="utf-8",
+    )
+    vz.viewer(volume, volume, overlay_type="heatmap", colormap=path)
+    assert mounted["data"]["colormap"] == {
+        "name": "Odds ratio",
+        "units": "odds ratio",
+        "neutral": 1.0,
+        "stops": [[0.88, 0, 0, 140], [1.0, 255, 255, 255], [1.12, 115, 0, 0]],
+    }
+
+
+def test_viewer_names_a_headerless_colormap_after_its_file(
+    mounted: dict[str, Any], volume: Path, tmp_path: Path
+) -> None:
+    """Without a name line the file name is used, and units and neutral are empty."""
+    path = tmp_path / "plain_map.txt"
+    path.write_text("0,0,0,0\n10,255,255,255\n", encoding="utf-8")
+    vz.viewer(volume, volume, overlay_type="heatmap", colormap=path)
+    colormap = mounted["data"]["colormap"]
+    assert (colormap["name"], colormap["units"], colormap["neutral"]) == (
+        "plain_map",
+        "",
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [
+        ("0,0,0,0\n", "at least two stops"),
+        ("1,0,0,0\n0,255,255,255\n", "increasing"),
+        ("0,0,0,0\n1,300,0,0\n", "0-255"),
+        ("0,0,0,0\n1,red\n", "value,r,g,b"),
+        ("# neutral: one\n0,0,0,0\n1,9,9,9\n", "not a number"),
+    ],
+)
+def test_viewer_rejects_a_bad_colormap_file(
+    mounted: dict[str, Any], volume: Path, tmp_path: Path, content: str, problem: str
+) -> None:
+    """A malformed colour map file raises and says what is wrong."""
+    path = tmp_path / "bad.txt"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(StreamlitAPIException, match=problem):
+        vz.viewer(volume, volume, overlay_type="heatmap", colormap=path)
+
+
+def test_viewer_rejects_a_missing_colormap_file(
+    mounted: dict[str, Any], volume: Path, tmp_path: Path
+) -> None:
+    """A colour map path that does not exist raises and names the file."""
+    with pytest.raises(StreamlitAPIException, match=r"nope\.txt"):
+        vz.viewer(volume, volume, colormap=tmp_path / "nope.txt")
+
+
+def test_viewer_rejects_an_unknown_overlay_type(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A typo in overlay_type raises instead of silently drawing labels."""
+    with pytest.raises(StreamlitAPIException, match="overlay_type"):
+        vz.viewer(volume, volume, overlay_type="contour")
+
+
 def _fetch_hover(client: TestClient, hover: dict[str, Any]) -> dict[str, Any]:
     """Fetch every bucket the viewer was given, as the browser would on hover."""
     entries: dict[str, Any] = {}

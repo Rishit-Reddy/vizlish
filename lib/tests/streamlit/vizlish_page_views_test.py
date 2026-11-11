@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -29,6 +30,7 @@ views:
     image: anatomy
     labels: organs
     picker: true
+    hover: contents
     window: [0, 800]
     contents:
       - {type: image, path: "Data/plot_{id}.jpg", caption: Manhattan}
@@ -63,8 +65,8 @@ def _problems(file: Path) -> str:
 
 
 def test_the_view_union_comes_from_the_registry() -> None:
-    assert set(REGISTRY) == {"viewer"}
-    assert View is REGISTRY["viewer"].Model  # one view type so far
+    assert set(REGISTRY) == {"viewer", "panel"}
+    assert set(typing.get_args(View)) == {m.Model for m in REGISTRY.values()}
 
 
 def test_a_study_loads_with_its_sources_and_views(study: Path) -> None:
@@ -81,7 +83,7 @@ def test_a_study_loads_with_its_sources_and_views(study: Path) -> None:
 def test_an_unknown_view_type_gets_a_suggestion(study: Path) -> None:
     study.write_text(_STUDY.replace("type: viewer", "type: viewr"))
     assert (
-        "views.scan.type: 'viewr' is not allowed; use one of 'viewer'; did you mean 'viewer'?"
+        "views.scan.type: 'viewr' is not allowed; use one of 'viewer', 'panel'; did you mean 'viewer'?"
         in _problems(study)
     )
 
@@ -363,3 +365,111 @@ def test_the_context_gives_a_panel_the_viewers_contents(study: Path) -> None:
     spec = vz.load(study)
     ctx = vz._page.context.Context(spec.root, spec.sources, spec.views)
     assert [b.type for b in ctx.views["scan"].contents] == ["image", "rows", "link"]
+
+
+_MAP_STUDY = """\
+vizlish: 1
+page: {title: Odds ratio map}
+sources:
+  ct: {kind: volume, path: Volumes/ct.nii.gz}
+  or_map: {kind: map, path: Maps/or.nii.gz, nodata: -9999, label: Odds ratio for T2D}
+  or_scale: {kind: colormap, path: Colour_maps/or.txt}
+views:
+  male:
+    type: viewer
+    title: Male
+    image: ct
+    map: or_map
+    colormap: or_scale
+    opacity: 0.6
+    legend: false
+    window: [-160, 240]
+"""
+
+
+@pytest.fixture
+def map_study(tmp_path: Path) -> Path:
+    """A CT with an odds-ratio map and a colour map file."""
+    for folder in ("Volumes", "Maps", "Colour_maps"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "Volumes" / "ct.nii.gz").write_bytes(b"nifti")
+    (tmp_path / "Maps" / "or.nii.gz").write_bytes(b"nifti")
+    (tmp_path / "Colour_maps" / "or.txt").write_text(
+        "# name: Odds ratio\n# neutral: 1\nvalue,r,g,b\n0.88,0,0,140\n1,255,255,255\n"
+        "1.12,115,0,0\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "study.yaml").write_text(_MAP_STUDY, encoding="utf-8")
+    return tmp_path / "study.yaml"
+
+
+def test_a_map_is_drawn_as_a_heatmap_with_its_colour_map(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A viewer with `map` passes the map, colour map and display settings on."""
+    app = _run(map_study)
+    assert not app.exception
+    assert app.subheader[0].value == "Male"
+    (call,) = calls
+    root = map_study.parent.resolve()
+    assert call["overlay"] == root / "Maps" / "or.nii.gz"
+    assert call["overlay_type"] == "heatmap"
+    assert call["colormap"] == root / "Colour_maps" / "or.txt"
+    assert call["overlay_nodata"] == -9999.0
+    assert call["overlay_label"] == "Odds ratio for T2D"
+    assert call["overlay_opacity"] == 0.6
+    assert call["show_legend"] is False
+    assert call["window"] == (-160.0, 240.0)
+    assert "labels" not in call  # a map has no labels to name or select
+
+
+def test_a_map_without_a_colour_map_uses_the_built_in_scale(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Leaving `colormap` out draws the default diverging scale."""
+    map_study.write_text(
+        _MAP_STUDY.replace("    colormap: or_scale\n", ""), encoding="utf-8"
+    )
+    assert not _run(map_study).exception
+    assert calls[0]["colormap"] is None
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        ("map: or_map", "map: ct", "views.male.map: 'ct' is not a map source"),
+        (
+            "colormap: or_scale",
+            "colormap: or_map",
+            "views.male.colormap: 'or_map' is not a colormap source",
+        ),
+        (
+            "    map: or_map\n",
+            "",
+            "views.male.colormap: only used with `map`; add one or delete this",
+        ),
+        (
+            "    map: or_map\n",
+            "    map: or_map\n    labels: or_map\n",
+            "views.male: a viewer shows `labels` or a `map`, not both",
+        ),
+        ("opacity: 0.6", "opacity: 1.5", "opacity is 1.5; use a number from 0 to 1"),
+    ],
+)
+def test_map_mistakes_are_named(
+    map_study: Path, old: str, new: str, problem: str
+) -> None:
+    """Each mistake with a map, colour map or opacity says what to fix."""
+    map_study.write_text(_MAP_STUDY.replace(old, new), encoding="utf-8")
+    assert problem in _problems(map_study)
+
+
+def test_a_bad_colour_map_file_is_reported_at_load(map_study: Path) -> None:
+    """A colour map that cannot be read is named by its YAML path when loading."""
+    (map_study.parent / "Colour_maps" / "or.txt").write_text(
+        "1,0,0,0\n0,9,9,9\n", encoding="utf-8"
+    )
+    assert (
+        "sources.or_scale.path: needs at least two stops with strictly increasing values"
+        in _problems(map_study)
+    )

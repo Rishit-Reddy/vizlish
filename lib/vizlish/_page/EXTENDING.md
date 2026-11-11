@@ -95,31 +95,52 @@ Viewer side, only if the viewer can't draw it yet:
 - Only aggregates go in a study folder. Per-subject data never does.
 - Small modules, one test file per module. Run only the related tests.
 
-## Open work (three independent items, built on this foundation)
+## Result maps (built)
 
-Each can be built and reviewed alone. D (orientations) is built: a viewer's `orientations` and
-`start` pass through `vz.viewer` to `viewer/src/views.ts`; C adds its parameters next to them.
+A viewer shows `labels` or a `map`, not both. A `map` source (`kind: map`, with `nodata`
+and `label`) is drawn as a heatmap over the image; `colormap:` names a `kind: colormap`
+source (the lab's `value,r,g,b` text file, read and checked at load by
+`_viewer._colormap`). `opacity` sets the starting opacity and `legend: false` hides the
+colour bar. Hovering shows the map's `label` with the value. Tests are in
+`vizlish_page_views_test.py`. `examples/t2d_voxel/` uses it.
 
-### B. Contents panel
+Not built: a layer switch (several maps in one viewer).
 
-- **Goal:** show the contents of the clicked label on the page instead of in a popup.
-- **YAML:** `{type: panel, of: scan, empty: "Click an organ"}`; `of` names a viewer view, `empty` is shown with no selection.
-- **Files:** new `views/panel.py` (+ one line in `views/__init__.py`); every `blocks/*.py` gets
-  `to_streamlit(block, label_id, ctx)` next to `to_detail`, drawing with Streamlit calls. Uses `ctx.selected` and `ctx.views`.
-- **Errors:** `of` is not a view (did you mean), `of` is not a viewer, the viewer has no `contents`.
-- **Tests:** `vizlish_page_view_panel_test.py`; a `to_streamlit` test per block; an AppTest with a selection set.
+## Contents panel (built)
+
+`{type: panel, of: scan, empty: "Click an organ"}` draws the contents of the label selected
+in the viewer `scan` (picker or click) on the page: its name, then each block's
+`to_streamlit(block, label_id, ctx)` (`rows` as a table, `image` as a picture, `link` as a
+button). `empty` is shown with nothing selected. Errors: `of` is not a view (did you mean),
+not a viewer, or a viewer without `contents`. Tests: `vizlish_page_view_panel_test.py`.
+`examples/gwas/` puts the panel beside its viewer; `examples/t2d_organ/` puts one under
+each viewer.
+
+The standard is to show contents on the page, not in the popup: a viewer's `hover`
+defaults to `name` (only the label name on hover), and a viewer with `contents` and no
+panel view pointing at it draws them right under itself (`panel.draw`, hint text from
+`picker_label`). `hover: contents` opts back into the popup instead.
+
+Pictures are laid out by the layout: two side by side when the block's view has its
+layout row to itself (`ctx.row_width(name) == 1`), stacked when it shares the row, since
+it is already narrow (`panel.plots_per_row`). Tables and links stay full width in order.
+
+## Open work (built on this foundation)
+
+D (orientations) is built: a viewer's `orientations` and `start` pass through `vz.viewer`
+to `viewer/src/views.ts`; C adds its parameters next to them.
 
 ### C. Hover and click modes on the viewer
 
 - **Goal:** choose what hovering and clicking do.
-- **YAML:** `hover: name | contents | none` (default `name`: only the label name), `click: popup | panel | none`.
+- **YAML:** `hover: none` (`name`, the default, and `contents` are built), `click: popup | panel | none`.
 - **Files:** `views/viewer.py` (fields, checks, pass on), `lib/vizlish/_viewer.py` (new parameter), `viewer/src/popup.ts`.
 - **Errors:** `hover: contents` or `click: popup` without `contents`; `click: panel` with no panel view whose `of` is this view (needs B).
 - **Tests:** model and check tests, `vizlish_viewer_test.py` for the parameter, `popup.test.ts`.
 
 ### Other open items
 
-- Coloured result maps (`layers`): scalar NIfTI + colour-map file, layer switch, opacity, legend.
+- A layer switch: several result maps in one viewer.
 - Facets: `{sex}` in paths, pickers, side by side.
 - Forest and line charts from a long table.
 - Supervoxels: one popup with every map's beta/p. Popup details already load per label on hover,

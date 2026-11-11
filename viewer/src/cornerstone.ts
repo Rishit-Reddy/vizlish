@@ -41,9 +41,17 @@ export function initOnce(): Promise<void> {
 }
 
 // Left-drag windows, right-drag zooms, wheel scrolls, middle-drag pans.
-export function createToolGroup(toolGroupId: string, engineId: string, viewportIds: string[]) {
+// `windowVolumeId` pins window/level to one volume, so dragging over a heatmap
+// changes the image's range and never the heatmap's.
+export function createToolGroup(
+  toolGroupId: string,
+  engineId: string,
+  viewportIds: string[],
+  windowVolumeId?: string,
+) {
   const group = ToolGroupManager.createToolGroup(toolGroupId)!
   group.addTool(WindowLevelTool.toolName)
+  if (windowVolumeId) group.setToolConfiguration(WindowLevelTool.toolName, { volumeId: windowVolumeId })
   group.addTool(ZoomTool.toolName)
   group.addTool(StackScrollTool.toolName)
   group.addTool(PanTool.toolName)
