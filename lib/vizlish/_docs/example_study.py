@@ -72,7 +72,8 @@ def _ellipsoid(centre: tuple[int, ...], radii: tuple[int, ...]) -> np.ndarray:
     inside = sum(
         ((a - c) / r) ** 2 for a, c, r in zip(axes, centre, radii, strict=True)
     )
-    return inside <= 1
+    # `sum` starts from 0, so the checker sees int | array; the result is an array.
+    return np.asarray(inside <= 1)
 
 
 def write_example(folder: Path) -> Path:
