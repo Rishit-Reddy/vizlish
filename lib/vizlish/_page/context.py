@@ -8,7 +8,9 @@ from typing import TYPE_CHECKING, Any, TypeVar
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 from vizlish._page.sources import (
+    ColormapSource,
     LabelsSource,
+    MapSource,
     Source,
     TableSource,
     VolumeSource,
@@ -40,6 +42,22 @@ class Context:
     sources: dict[str, Source]
     # The spec's views by name, so a view can read another one (e.g. a panel's `of`).
     views: dict[str, Any] = dataclasses.field(default_factory=dict)
+    # The spec's layout rows, so a view knows whether it shares its row.
+    layout: tuple[Any, ...] = ()
+
+    def row_width(self, view_name: str) -> int:
+        """How many columns the layout row of ``view_name`` has; 1 without a layout.
+
+        A cell is a view name or a stack of names; a stacked view is as narrow as
+        its column.
+        """
+        for row in self.layout:
+            for cell in row.columns:
+                if view_name == cell or (
+                    not isinstance(cell, str) and view_name in cell
+                ):
+                    return len(row.columns)
+        return 1
 
     def path(self, rel: str) -> Path:
         """A file inside the study folder."""
@@ -49,7 +67,7 @@ class Context:
             raise StreamlitAPIException(str(exc), error_id="page-path-invalid") from exc
 
     def selected(self, view_name: str) -> int | None:
-        """The label id selected in the viewer ``view_name`` (picker or click), or ``None``."""
+        """The label id selected in the viewer ``view_name`` (dropdown or click), or ``None``."""
         return st.session_state.get(selection_key(view_name))
 
     def _source(self, name: str, kind: type[_S]) -> _S:
@@ -70,6 +88,14 @@ class Context:
             rows = by_id(read_table(self.path(source.names)))
             names = {i: row.get("name", "") for i, row in rows.items() if i != 0}
         return self.path(source.path), names
+
+    def map(self, name: str) -> MapSource:
+        """The result map source; resolve its ``path`` with ``ctx.path``."""
+        return self._source(name, MapSource)
+
+    def colormap(self, name: str) -> Path:
+        """The colour map file."""
+        return self.path(self._source(name, ColormapSource).path)
 
     def table(self, name: str) -> dict[int, dict[str, str]]:
         """The rows of a table source, by label id."""

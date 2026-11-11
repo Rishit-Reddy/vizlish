@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import typing
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -28,7 +29,8 @@ views:
     type: viewer
     image: anatomy
     labels: organs
-    picker: true
+    dropdown: true
+    hover: contents
     window: [0, 800]
     contents:
       - {type: image, path: "Data/plot_{id}.jpg", caption: Manhattan}
@@ -63,8 +65,8 @@ def _problems(file: Path) -> str:
 
 
 def test_the_view_union_comes_from_the_registry() -> None:
-    assert set(REGISTRY) == {"viewer"}
-    assert View is REGISTRY["viewer"].Model  # one view type so far
+    assert set(REGISTRY) == {"viewer", "panel"}
+    assert set(typing.get_args(View)) == {m.Model for m in REGISTRY.values()}
 
 
 def test_a_study_loads_with_its_sources_and_views(study: Path) -> None:
@@ -81,7 +83,7 @@ def test_a_study_loads_with_its_sources_and_views(study: Path) -> None:
 def test_an_unknown_view_type_gets_a_suggestion(study: Path) -> None:
     study.write_text(_STUDY.replace("type: viewer", "type: viewr"))
     assert (
-        "views.scan.type: 'viewr' is not allowed; use one of 'viewer'; did you mean 'viewer'?"
+        "views.scan.type: 'viewr' is not allowed; use one of 'viewer', 'panel'; did you mean 'viewer'?"
         in _problems(study)
     )
 
@@ -169,12 +171,35 @@ def test_bad_orientations_are_reported_at_load(
     assert message in _problems(study)
 
 
-def test_the_picker_needs_label_names(study: Path) -> None:
+def test_the_dropdown_needs_label_names(study: Path) -> None:
     study.write_text(_STUDY.replace(", names: Data/names.txt", ""))
     assert (
-        "views.scan: picker and contents need `labels` with a `names` table"
+        "views.scan: dropdown and contents need `labels` with a `names` table"
         in _problems(study)
     )
+
+
+def test_the_old_picker_keys_still_load_as_dropdown(study: Path) -> None:
+    """``picker`` and ``picker_label`` from older study.yaml files are other spellings."""
+    study.write_text(
+        _STUDY.replace(
+            "    dropdown: true\n", "    picker: true\n    picker_label: Organ\n"
+        )
+    )
+    (view,) = vz.load(study).views.values()
+    assert view.dropdown is True
+    assert view.dropdown_label == "Organ"
+    assert not hasattr(view, "picker")
+
+
+def test_dropdown_and_picker_together_are_refused(study: Path) -> None:
+    """Writing both spellings of the same key is a mistake, not a silent choice."""
+    study.write_text(
+        _STUDY.replace(
+            "    dropdown: true\n", "    dropdown: true\n    picker: false\n"
+        )
+    )
+    assert "use either 'dropdown' or 'picker', not both" in _problems(study)
 
 
 def test_planned_keys_are_still_refused(study: Path) -> None:
@@ -228,7 +253,7 @@ def test_render_calls_the_viewer_with_files_names_and_popup_details(
     assert details[2] == {"name": "Spleen"}  # no plot, result or link: skipped
 
 
-def test_the_picker_lists_label_names_and_selects_that_label(
+def test_the_dropdown_lists_label_names_and_selects_that_label(
     study: Path, calls: list[dict[str, Any]]
 ) -> None:
     app = _run(study, picked="Spleen")
@@ -257,7 +282,7 @@ vz.render(vz.load(FILE))
 
 
 @pytest.mark.parametrize(("label", "expected"), [(2, "Spleen"), (0, None)])
-def test_a_click_in_the_viewer_sets_the_picker(
+def test_a_click_in_the_viewer_sets_the_dropdown(
     study: Path, monkeypatch: pytest.MonkeyPatch, label: int, expected: str | None
 ) -> None:
     """Clicking a label picks it; clicking the background clears the pick."""
@@ -335,10 +360,10 @@ vz.render(spec)
 
 
 @pytest.mark.parametrize(("label", "expected"), [(2, "2"), (0, "None"), (9, "None")])
-def test_a_click_sets_ctx_selected_without_a_picker(
+def test_a_click_sets_ctx_selected_without_a_dropdown(
     study: Path, monkeypatch: pytest.MonkeyPatch, label: int, expected: str
 ) -> None:
-    study.write_text(_STUDY.replace("    picker: true\n", ""))
+    study.write_text(_STUDY.replace("    dropdown: true\n", ""))
     monkeypatch.setattr(_viewer, "viewer", _viewer.viewer)
     script = _SELECTING.replace("LABEL", str(label)).replace("FILE", repr(str(study)))
     app = AppTest.from_string(script, default_timeout=30).run()
@@ -348,7 +373,9 @@ def test_a_click_sets_ctx_selected_without_a_picker(
     assert app.markdown[-1].value == f"selected={expected}"
 
 
-def test_the_picker_sets_ctx_selected(study: Path, calls: list[dict[str, Any]]) -> None:
+def test_the_dropdown_sets_ctx_selected(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
     script = (
         "import streamlit as st\nimport vizlish as vz\n"
         f"spec = vz.load({str(study)!r})\nvz.render(spec)\n"
@@ -363,3 +390,159 @@ def test_the_context_gives_a_panel_the_viewers_contents(study: Path) -> None:
     spec = vz.load(study)
     ctx = vz._page.context.Context(spec.root, spec.sources, spec.views)
     assert [b.type for b in ctx.views["scan"].contents] == ["image", "rows", "link"]
+
+
+_MAP_STUDY = """\
+vizlish: 1
+page: {title: Odds ratio map}
+sources:
+  ct: {kind: volume, path: Volumes/ct.nii.gz}
+  or_map: {kind: map, path: Maps/or.nii.gz, nodata: -9999, label: Odds ratio for T2D}
+  or_scale: {kind: colormap, path: Colour_maps/or.txt}
+views:
+  male:
+    type: viewer
+    title: Male
+    image: ct
+    map: or_map
+    colormap: or_scale
+    opacity: 0.6
+    legend: false
+    window: [-160, 240]
+"""
+
+
+@pytest.fixture
+def map_study(tmp_path: Path) -> Path:
+    """A CT with an odds-ratio map and a colour map file."""
+    for folder in ("Volumes", "Maps", "Colour_maps"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "Volumes" / "ct.nii.gz").write_bytes(b"nifti")
+    (tmp_path / "Maps" / "or.nii.gz").write_bytes(b"nifti")
+    (tmp_path / "Colour_maps" / "or.txt").write_text(
+        "# name: Odds ratio\n# neutral: 1\nvalue,r,g,b\n0.88,0,0,140\n1,255,255,255\n"
+        "1.12,115,0,0\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "study.yaml").write_text(_MAP_STUDY, encoding="utf-8")
+    return tmp_path / "study.yaml"
+
+
+def test_a_map_is_drawn_as_a_heatmap_with_its_colour_map(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A viewer with `map` passes the map, colour map and display settings on."""
+    app = _run(map_study)
+    assert not app.exception
+    assert app.subheader[0].value == "Male"
+    (call,) = calls
+    root = map_study.parent.resolve()
+    assert call["overlay"] == root / "Maps" / "or.nii.gz"
+    assert call["overlay_type"] == "heatmap"
+    assert call["colormap"] == root / "Colour_maps" / "or.txt"
+    assert call["overlay_nodata"] == -9999.0
+    assert call["overlay_label"] == "Odds ratio for T2D"
+    assert call["overlay_opacity"] == 0.6
+    assert call["show_legend"] is False
+    assert call["window"] == (-160.0, 240.0)
+    assert call["labels"] is None  # no regions: nothing to name or select
+    assert call["regions"] is None
+
+
+def test_a_map_without_a_colour_map_uses_the_built_in_scale(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Leaving `colormap` out draws the default diverging scale."""
+    map_study.write_text(
+        _MAP_STUDY.replace("    colormap: or_scale\n", ""), encoding="utf-8"
+    )
+    assert not _run(map_study).exception
+    assert calls[0]["colormap"] is None
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        ("map: or_map", "map: ct", "views.male.map: 'ct' is not a map source"),
+        (
+            "colormap: or_scale",
+            "colormap: or_map",
+            "views.male.colormap: 'or_map' is not a colormap source",
+        ),
+        (
+            "    map: or_map\n",
+            "",
+            "views.male.colormap: only used with `map`; add one or delete this",
+        ),
+        (
+            "    map: or_map\n",
+            "    map: or_map\n    hover: contents\n",
+            "views.male.hover: over a map, hovering shows the region's name",
+        ),
+        ("opacity: 0.6", "opacity: 1.5", "opacity is 1.5; use a number from 0 to 1"),
+    ],
+)
+def test_map_mistakes_are_named(
+    map_study: Path, old: str, new: str, problem: str
+) -> None:
+    """Each mistake with a map, colour map or opacity says what to fix."""
+    map_study.write_text(_MAP_STUDY.replace(old, new), encoding="utf-8")
+    assert problem in _problems(map_study)
+
+
+def test_a_bad_colour_map_file_is_reported_at_load(map_study: Path) -> None:
+    """A colour map that cannot be read is named by its YAML path when loading."""
+    (map_study.parent / "Colour_maps" / "or.txt").write_text(
+        "1,0,0,0\n0,9,9,9\n", encoding="utf-8"
+    )
+    assert (
+        "sources.or_scale.path: needs at least two stops with strictly increasing values"
+        in _problems(map_study)
+    )
+
+
+def _map_with_regions(map_study: Path) -> None:
+    """Add an organ mask, its names and a result table to the map study's viewer."""
+    root = map_study.parent
+    (root / "Volumes" / "organs.nii.gz").write_bytes(b"nifti")
+    (root / "names.txt").write_text("id\tname\n1\tLiver\n2\tSpleen\n", encoding="utf-8")
+    (root / "results.txt").write_text("id\tOR\n1\t1.08\n", encoding="utf-8")
+    text = _MAP_STUDY.replace(
+        "  or_scale:",
+        "  organs: {kind: labels, path: Volumes/organs.nii.gz, names: names.txt}\n"
+        "  results: {kind: table, path: results.txt}\n"
+        "  or_scale:",
+    ).replace(
+        "    map: or_map\n",
+        "    map: or_map\n    labels: organs\n    dropdown: true\n"
+        "    contents:\n      - {type: rows, source: results, columns: [OR]}\n",
+    )
+    map_study.write_text(text, encoding="utf-8")
+
+
+def test_labels_with_a_map_become_its_regions(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A viewer with `labels` and `map` draws the heatmap with the labels as regions."""
+    _map_with_regions(map_study)
+    app = _run(map_study)
+    assert not app.exception
+    (call,) = calls
+    root = map_study.parent.resolve()
+    assert call["overlay"] == root / "Maps" / "or.nii.gz"
+    assert call["overlay_type"] == "heatmap"
+    assert call["regions"] == root / "Volumes" / "organs.nii.gz"
+    assert call["labels"] == {1: "Liver", 2: "Spleen"}
+    assert callable(call["on_click"])
+
+
+def test_picking_a_region_over_a_map_shows_its_contents(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Picking a region selects it in the heatmap viewer and shows its contents below."""
+    _map_with_regions(map_study)
+    app = _run(map_study, picked="Liver")
+    assert not app.exception
+    assert calls[-1]["selected"] == 1
+    assert [s.value for s in app.subheader] == ["Male", "Liver"]
+    assert list(app.dataframe[0].value["Value"]) == ["1.08"]

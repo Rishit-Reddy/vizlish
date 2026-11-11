@@ -6,6 +6,9 @@ import dataclasses
 from pathlib import Path
 from typing import Literal
 
+from streamlit.errors import StreamlitAPIException
+from vizlish import _viewer
+
 
 @dataclasses.dataclass(frozen=True)
 class VolumeSource:
@@ -35,7 +38,27 @@ class TableSource:
     key: str = "id"  # the column holding the label id
 
 
-Source = VolumeSource | LabelsSource | TableSource
+@dataclasses.dataclass(frozen=True)
+class MapSource:
+    """A result map: a NIfTI volume of continuous values, such as odds ratios per voxel."""
+
+    kind: Literal["map"]  # selects this source kind
+    path: str  # the map, relative to the study folder; it may be coarser than the image
+    nodata: float = (
+        0.0  # the value meaning "no data", drawn transparent; below every real value
+    )
+    label: str | None = None  # what a value means, shown with it on hover
+
+
+@dataclasses.dataclass(frozen=True)
+class ColormapSource:
+    """A colour map file: `# name:`, `# units:`, `# neutral:` lines, then `value,r,g,b` rows."""
+
+    kind: Literal["colormap"]  # selects this source kind
+    path: str  # the colour map file, relative to the study folder
+
+
+Source = VolumeSource | LabelsSource | TableSource | MapSource | ColormapSource
 
 
 def resolve(root: Path, rel: str) -> Path:
@@ -68,3 +91,17 @@ def check_sources(sources: dict[str, Source], root: Path, errors: list[str]) -> 
                 continue
             if not full.is_file():
                 errors.append(f"{where}: file not found: {rel}")
+            elif isinstance(source, ColormapSource):
+                _check_colormap(full, where, errors)
+
+
+def _check_colormap(full: Path, where: str, errors: list[str]) -> None:
+    """Read the colour map now, so a bad file is reported at load, not on render."""
+    try:
+        _viewer._colormap(full)
+    except StreamlitAPIException as exc:
+        # The viewer's message starts with its own name for the file; the YAML path
+        # names it here instead.
+        message = str(exc)
+        problem = message.split(": ", 1)[1] if ": " in message else message
+        errors.append(f"{where}: {problem}")

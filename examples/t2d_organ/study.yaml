@@ -1,0 +1,62 @@
+vizlish: 1
+page:
+  title: {text: CT organ viewer, icon: "🫀"}
+  subtitle: Two CT scans with their organ segmentations; the T2D and GWAS results are made up
+  summary: Pick or click an organ to see its measurements, synthetic type 2 diabetes odds ratios and a synthetic Manhattan plot below the scans.
+  credits:
+    data_terms: "The CT scans come from the course dataset and are not for sharing. Every T2D and GWAS number is synthetic."
+
+sources:
+  female_ct: {kind: volume, path: Volumes/Female_CT.nii.gz}
+  male_ct: {kind: volume, path: Volumes/Male_CT.nii.gz}
+  female_organs:
+    kind: labels
+    path: Volumes/Female_Organ_Mask.nii.gz
+    names: Organwise_Data/Organ_Mask_Names.txt
+  male_organs:
+    kind: labels
+    path: Volumes/Male_Organ_Mask.nii.gz
+    names: Organwise_Data/Organ_Mask_Names.txt
+  female_measured: {kind: table, path: Organwise_Data/Measurements_Female.txt}
+  male_measured: {kind: table, path: Organwise_Data/Measurements_Male.txt}
+  female_t2d: {kind: table, path: Organwise_Data/T2D_Female.txt}
+  male_t2d: {kind: table, path: Organwise_Data/T2D_Male.txt}
+
+views:
+  male:
+    type: viewer
+    title: Male
+    image: male_ct
+    labels: male_organs
+    window: [-160, 240]
+    dropdown: true
+    dropdown_label: Organ
+    contents:
+      - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
+      - type: rows
+        source: male_t2d
+        columns: [T2D OR volume (M3), T2D p volume, T2D OR mean fat fraction (M3), T2D p mean fat fraction]
+      - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
+      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
+  female:
+    type: viewer
+    title: Female
+    image: female_ct
+    labels: female_organs
+    window: [-160, 240]
+    dropdown: true
+    dropdown_label: Organ
+    contents:
+      - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
+      - type: rows
+        source: female_t2d
+        columns: [T2D OR volume (M3), T2D p volume, T2D OR mean fat fraction (M3), T2D p mean fat fraction]
+      - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
+      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
+
+  male_details: {type: panel, of: male, empty: Pick an organ above or click one in the male scan.}
+  female_details: {type: panel, of: female, empty: Pick an organ above or click one in the female scan.}
+
+layout:
+  - {columns: [male, female]}
+  - {columns: [male_details, female_details]}

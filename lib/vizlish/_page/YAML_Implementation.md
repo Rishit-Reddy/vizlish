@@ -38,23 +38,35 @@ sources:                    # 2. the study's files, each given a name and a kind
   organs:  {kind: labels, path: Volumes/Template1_MRI_Organ_Mask.nii.gz,
             names: Organwise_Data/Organ_Mask_Names.txt}
   mvmr:    {kind: table, path: Organwise_Data/MVMR_T2D.txt, key: id}
+  t2d:     {kind: map, path: Volumes/T2D_odds_ratio.nii.gz, label: Odds ratio}
+  t2d_colours: {kind: colormap, path: Volumes/color_map4_from0.88_to1.12.txt}
 
 views:                      # 3. what is shown, by name
   scan:
     type: viewer
     image: anatomy
     labels: organs
-    picker: true
+    dropdown: true
+    dropdown_label: Organ
+    orientations: [axial, coronal]
     contents:               # what we know about each organ
       - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg"}
       - {type: rows, source: mvmr, columns: [MR, p]}
-  plain: {type: viewer, image: anatomy}
+  details: {type: panel, of: scan, empty: "Pick or click an organ"}
+  effect:                   # a result map over the scan; the organs are its regions
+    type: viewer
+    image: anatomy
+    labels: organs
+    map: t2d
+    colormap: t2d_colours
 
 layout:                     # 4. optional: where the views go, row by row
-  - {columns: [scan, plain], widths: [2, 1]}
+  - {columns: [scan, details], widths: [2, 1]}
+  - [effect]
 ```
 
-Without `layout:` the views are stacked top to bottom in the order written.
+Without `layout:` the views are stacked top to bottom in the order written. Without a
+`panel`, a viewer's `contents` show right under it. `vizlish docs` lists every key.
 
 ## How the pieces link
 
@@ -73,7 +85,12 @@ Without `layout:` the views are stacked top to bottom in the order written.
    or file leaves that block out for that organ only.
 3. **Views read each other through the selected organ.** A viewer stores the clicked or
    picked organ; another view reads it with `ctx.selected("scan")` and the viewer's
-   settings with `ctx.views["scan"]`. The contents panel (work item B) is built on this.
+   settings with `ctx.views["scan"]`. A `type: panel` view is built on this: `of: scan`
+   shows the contents of the organ selected in `scan`.
+4. **A result map is drawn over the image.** A viewer's `map:` names a `kind: map`
+   source (a NIfTI of values, such as odds ratios) and `colormap:` a `kind: colormap`
+   file. With `labels:` too, the labels are the map's regions: hovering shows the
+   region and the value, and clicking one outlines it and shows its contents.
 
 ## Data conventions
 
@@ -95,25 +112,35 @@ Without `layout:` the views are stacked top to bottom in the order written.
 | Views are named | So a layout and a panel can refer to them |
 | `layout:` is optional, at most 4 columns a row, cells stack at most one level | Small pages stay small; deeper grids are unreadable on a laptop |
 | `contents`, not `popup` | The same blocks show in the hover popup and the click panel |
-| Hover shows only the name (default, work item C) | Dense CTs: know what you point at, click for details |
+| Hover shows only the name (default); contents go on the page | Dense CTs: know what you point at, click for details |
 | Join by label id | Matches the lab's files (`..._XX.jpg`, id columns) |
 | One module per `type` (views, blocks; Python and TypeScript) | People can work in parallel without touching the same files |
 | Streamlit code is not cut before release | Hidden from researchers is enough; delete in safe batches later |
 
 ## Roadmap
 
-Built (A. layout grid, `layout:`): rows, columns, widths and stacks. Next, built on this foundation, independently (details in [EXTENDING.md](EXTENDING.md)):
+Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
+
+**Built**
+
+| Item | What works |
+|---|---|
+| A. Layout grid | `layout:` rows, columns, widths and stacks |
+| B. Contents panel (#29) | A viewer's contents show under it by default; `type: panel, of: scan` places them elsewhere; `hover: contents` puts them in the popup |
+| D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
+| Coloured result maps (#32, part) | `kind: map` + `kind: colormap` sources, a viewer's `map:`, `opacity`, `legend`, value on hover, labels as the map's regions (`examples/t2d_voxel/`) |
+
+**Next**, each independent of the others:
 
 | Item | Adds |
 |---|---|
-| B. Contents panel | `type: panel, of: scan`, the clicked organ's contents beside or under the viewer |
-| C. Hover and click modes | `hover: name \| contents \| none`, `click: popup \| panel \| none` |
-| D. Orientations (built) | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
-| Coloured result maps | Scalar maps with a colour map, layer switch, legend (study 1 and 3) |
-| Facets | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
-| Charts | Forest and line (age curves) from a long table (study 2) |
-| Supervoxels | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |
-| Python hook | `@vz.view("forest")` / `@vz.source("fn")` referenced by name from YAML |
+| Result maps, rest (#32) | A layer switch: several maps in one viewer |
+| C. Hover and click modes (#30) | `hover: none`, `click: popup \| panel \| none` (`hover: name \| contents` is built) |
+| Facets (#33) | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
+| Charts (#34) | Forest and line (age curves) from a long table (study 2) |
+| Supervoxels (#35) | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |
+| NRRD anatomy (#36) | Read the lab's `.nrrd` templates without converting them |
+| Python hook (#41) | `@vz.view("forest")` / `@vz.source("fn")` referenced by name from YAML |
 
 Not planned now: static export, linked viewports, data reshaping inside YAML,
 loops or conditions in YAML (that is what the Python hook is for).

@@ -26,7 +26,7 @@ _VIEW_NAME = re.compile(r"[a-z][a-z0-9_]*")
 def _check_data(spec: Spec, errors: list[str]) -> None:
     """Check that the files the spec names exist and that its references fit."""
     check_sources(spec.sources, spec.root, errors)
-    ctx = Context(spec.root, spec.sources)
+    ctx = Context(spec.root, spec.sources, spec.views)
     for name, view in spec.views.items():
         REGISTRY[view.type].check(view, ctx, f"views.{name}", errors)
 

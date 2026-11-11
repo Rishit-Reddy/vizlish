@@ -22,9 +22,10 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 | `models.py` | `Spec`: `vizlish`, `page`, `sources`, `views` (view name to view), `layout` |
 | `layout.py` | `layout:` rows: reads and checks the YAML shapes itself (not `build`), checks every view is placed once, places views with `st.columns` |
 | `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions |
-| `sources.py` | `kind: volume / labels / table`; paths stay inside the study folder |
+| `sources.py` | `kind: volume / labels / table / map / colormap`; paths stay inside the study folder; colour map files are read at load |
 | `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables |
-| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.selected(view_name)`, `ctx.views`; also `view_key(name)`, `selection_key(name)` |
+| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row); also `view_key(name)`, `selection_key(name)` |
+| `../_docs/` | `vizlish docs`: Guide (`YAML_Implementation.md`), Reference and JSON Schema (generated from the models), Example (a live study and its mistakes), and this page |
 | `views/` | one module per `type:` of view, listed in `views/__init__.py` |
 | `blocks/` | one module per `type:` of contents block (a viewer's `contents:`), listed in `blocks/__init__.py` |
 | `../_viewer.py` | `vz.viewer` and the popup block table it accepts (`_BLOCKS`); writes the popup details as JSON files of 256 labels that the browser fetches on first hover |
@@ -56,8 +57,8 @@ The widget key of a view is `vz_view_<name>`
 
 ## Selection: how one view reads another
 
-A viewer records the label selected in it, by picker or by click (with or without
-`picker: true`), in `st.session_state[selection_key(name)]`. `ctx.selected(view_name)`
+A viewer records the label selected in it, by dropdown or by click (with or without
+`dropdown: true`), in `st.session_state[selection_key(name)]`. `ctx.selected(view_name)`
 returns that label id, or `None`. A view's `render` gets its own name as the third
 argument: `render(view, ctx, name)`.
 
@@ -87,6 +88,14 @@ Viewer side, only if the viewer can't draw it yet:
 3. One entry in `_BLOCKS` in `lib/vizlish/_viewer.py` (allowed keys + a checker).
 4. `cd viewer && npm test && npm run typecheck && npm run build`.
 
+## Keep `vizlish docs` current
+
+The Reference and the JSON Schema are generated from the models, so a new key shows up by
+itself. Its description is the trailing `# comment` on the field line; a field without one
+gets an empty description. Add a new feature to the Example study
+(`_docs/example_study.py`) when researchers will use it often, and a line to
+`_docs/mistakes.py` for its most likely error.
+
 ## Rules
 
 - Every check collects errors with the YAML path (`views.scan.contents[1].path: ...`); never raise on the first one.
@@ -95,36 +104,63 @@ Viewer side, only if the viewer can't draw it yet:
 - Only aggregates go in a study folder. Per-subject data never does.
 - Small modules, one test file per module. Run only the related tests.
 
-## Open work (three independent items, built on this foundation)
+## Result maps (built)
 
-Each can be built and reviewed alone. D (orientations) is built: a viewer's `orientations` and
-`start` pass through `vz.viewer` to `viewer/src/views.ts`; C adds its parameters next to them.
+A `map` source (`kind: map`, with `nodata` and `label`) is drawn as a heatmap over the
+image; `colormap:` names a `kind: colormap` source (the lab's `value,r,g,b` text file,
+read and checked at load by `_viewer._colormap`). `opacity` sets the starting opacity and
+`legend: false` hides the colour bar. Hovering shows the map's `label` with the value.
 
-### B. Contents panel
+A viewer may have `labels` and a `map` together: the labels are then the map's regions
+(`vz.viewer(regions=...)`, a third volume on the image's grid). Hovering shows the
+region's name with the value; picking or clicking a region selects it, outlines only that
+region (no fill, so the heatmap stays visible) and shows its `contents` on the page. With
+nothing selected no region is drawn. `hover: contents` is refused with a map. Tests are in
+`vizlish_page_views_test.py`. `examples/t2d_voxel/` and the `vizlish docs` Example use it.
 
-- **Goal:** show the contents of the clicked label on the page instead of in a popup.
-- **YAML:** `{type: panel, of: scan, empty: "Click an organ"}`; `of` names a viewer view, `empty` is shown with no selection.
-- **Files:** new `views/panel.py` (+ one line in `views/__init__.py`); every `blocks/*.py` gets
-  `to_streamlit(block, label_id, ctx)` next to `to_detail`, drawing with Streamlit calls. Uses `ctx.selected` and `ctx.views`.
-- **Errors:** `of` is not a view (did you mean), `of` is not a viewer, the viewer has no `contents`.
-- **Tests:** `vizlish_page_view_panel_test.py`; a `to_streamlit` test per block; an AppTest with a selection set.
+Not built: a layer switch (several maps in one viewer), issue #32.
 
-### C. Hover and click modes on the viewer
+## Contents panel (built)
+
+`{type: panel, of: scan, empty: "Click an organ"}` draws the contents of the label selected
+in the viewer `scan` (dropdown or click) on the page: its name, then each block's
+`to_streamlit(block, label_id, ctx)` (`rows` as a table, `image` as a picture, `link` as a
+button). `empty` is shown with nothing selected. Errors: `of` is not a view (did you mean),
+not a viewer, or a viewer without `contents`. Tests: `vizlish_page_view_panel_test.py`.
+`examples/gwas/` puts the panel beside its viewer; `examples/t2d_organ/` puts one under
+each viewer.
+
+The standard is to show contents on the page, not in the popup: a viewer's `hover`
+defaults to `name` (only the label name on hover), and a viewer with `contents` and no
+panel view pointing at it draws them right under itself (`panel.draw`, hint text from
+`dropdown_label`). `hover: contents` opts back into the popup instead.
+
+Pictures are laid out by the layout: two side by side when the block's view has its
+layout row to itself (`ctx.row_width(name) == 1`), stacked when it shares the row, since
+it is already narrow (`panel.plots_per_row`). Tables and links stay full width in order.
+
+## Open work (built on this foundation)
+
+D (orientations) is built: a viewer's `orientations` and `start` pass through `vz.viewer`
+to `viewer/src/views.ts`; C adds its parameters next to them.
+
+### C. Hover and click modes on the viewer (#30)
 
 - **Goal:** choose what hovering and clicking do.
-- **YAML:** `hover: name | contents | none` (default `name`: only the label name), `click: popup | panel | none`.
+- **YAML:** `hover: none` (`name`, the default, and `contents` are built), `click: popup | panel | none`.
 - **Files:** `views/viewer.py` (fields, checks, pass on), `lib/vizlish/_viewer.py` (new parameter), `viewer/src/popup.ts`.
 - **Errors:** `hover: contents` or `click: popup` without `contents`; `click: panel` with no panel view whose `of` is this view (needs B).
 - **Tests:** model and check tests, `vizlish_viewer_test.py` for the parameter, `popup.test.ts`.
 
 ### Other open items
 
-- Coloured result maps (`layers`): scalar NIfTI + colour-map file, layer switch, opacity, legend.
-- Facets: `{sex}` in paths, pickers, side by side.
-- Forest and line charts from a long table.
-- Supervoxels: one popup with every map's beta/p. Popup details already load per label on hover,
-  so 20k labels stay quick (`examples/support/supervoxel_stress`).
-- NRRD anatomy (the lab's templates are .nrrd; convert to .nii.gz until then).
+- A layer switch: several result maps in one viewer (#32).
+- Facets: `{sex}` in paths, pickers, side by side (#33).
+- Forest and line charts from a long table (#34).
+- Supervoxels: one popup with every map's beta/p (#35). Popup details already load per label
+  on hover, so 20k labels stay quick (`examples/support/supervoxel_stress`).
+- NRRD anatomy (#36): the lab's templates are .nrrd; convert to .nii.gz until then.
+- Python hook: custom views and computed sources referenced by name (#41).
 
 The lab's own folder layout (their Nov 2026 data-structure slide) is the convention;
 `examples/gwas/` mirrors it with made-up data. Data formats of the names, links and

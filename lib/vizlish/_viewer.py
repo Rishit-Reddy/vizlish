@@ -5,6 +5,7 @@ from __future__ import annotations
 import difflib
 import functools
 import hashlib
+import itertools
 import json
 import os
 import tempfile
@@ -23,6 +24,7 @@ _BUCKET_SIZE = 256
 Orientation = Literal["axial", "coronal", "sagittal", "three-up"]
 # The orientation buttons the viewer can offer, in their default order.
 ORIENTATIONS: tuple[Orientation, ...] = ("axial", "coronal", "sagittal", "three-up")
+_OVERLAY_TYPES = ("segmentation", "heatmap")
 
 
 @functools.cache
@@ -91,6 +93,54 @@ def orientation_problem(orientations: Sequence[str], start: str | None) -> str |
             f"{', '.join(orientations)}"
         )
     return None
+
+
+def _bad_colormap(path: object, problem: str) -> StreamlitAPIException:
+    return StreamlitAPIException(
+        f"vz.viewer colormap {str(path)!r}: {problem}", error_id="viewer-bad-colormap"
+    )
+
+
+def _colormap(path: str | os.PathLike[str]) -> dict[str, Any]:
+    """Read a colour map file: ``# key: value`` lines, then ``value,r,g,b`` rows."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as err:
+        raise _bad_colormap(path, f"cannot be read ({err.strerror}).") from err
+    meta: dict[str, str] = {}
+    stops: list[list[float]] = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.lower().startswith("value"):
+            continue
+        if line.startswith("#"):
+            key, _, value = line[1:].partition(":")
+            meta[key.strip().lower()] = value.strip()
+            continue
+        try:
+            stop, r, g, b = (float(part) for part in line.split(","))
+        except ValueError as err:
+            raise _bad_colormap(
+                path, f"line {number} is not 'value,r,g,b': {line!r}."
+            ) from err
+        if not all(0 <= c <= 255 for c in (r, g, b)):
+            raise _bad_colormap(path, f"line {number} has a colour outside 0-255.")
+        stops.append([stop, r, g, b])
+    values = [row[0] for row in stops]
+    if len(stops) < 2 or any(a >= b for a, b in itertools.pairwise(values)):
+        raise _bad_colormap(
+            path, "needs at least two stops with strictly increasing values."
+        )
+    neutral = meta.get("neutral")
+    try:
+        return {
+            "name": meta.get("name", Path(path).stem),
+            "units": meta.get("units", ""),
+            "neutral": float(neutral) if neutral else None,
+            "stops": stops,
+        }
+    except ValueError as err:
+        raise _bad_colormap(path, f"neutral {neutral!r} is not a number.") from err
 
 
 # What a hover popup may hold, and which keys each part accepts.
@@ -285,17 +335,27 @@ def viewer(
     window: tuple[float, float] | None = None,
     orientations: Sequence[str] = ORIENTATIONS,
     start: str | None = None,
+    overlay_type: str | None = None,
+    overlay_window: tuple[float, float] | None = None,
+    overlay_center: float | None = None,
+    show_legend: bool = True,
+    overlay_opacity: float = 1.0,
+    overlay_opacity_curve: float = 1.0,
+    overlay_nodata: float = 0.0,
+    colormap: str | os.PathLike[str] | None = None,
+    overlay_label: str | None = None,
+    regions: str | os.PathLike[str] | None = None,
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
 ) -> Any:
-    """Show a NIfTI volume, optionally with a label overlay.
+    """Show a NIfTI volume, optionally with a label or heatmap overlay.
 
     Slice with the wheel or slider, switch between axial, coronal and sagittal,
-    window with a left-drag and zoom with a right-drag. Hovering reads the voxel
-    under the cursor in the browser: its position, value and label name. The
-    volumes load in the browser straight from disk or from a URL, so nothing
-    image-sized passes through Python.
+    window the image with a left-drag and zoom with a right-drag. Hovering reads
+    the voxel under the cursor in the browser: its position, value and label name
+    (or overlay value for a heatmap). The volumes load in the browser straight
+    from disk or from a URL, so nothing image-sized passes through Python.
 
     Parameters
     ----------
@@ -303,12 +363,15 @@ def viewer(
         The volume to show: a path to a ``.nii`` or ``.nii.gz`` file (relative to
         the folder you ran the app from) or an ``http(s)`` URL.
     overlay : str, Path or None
-        A label volume on the same grid as ``image``, where each voxel holds a
-        label number and 0 is background. If this is ``None`` (default), only the
-        image is shown.
+        A volume covering the same space as ``image``. For a segmentation it must
+        be on the same grid, and each voxel holds a label number (0 is
+        background). For a heatmap each voxel holds a continuous value, and
+        voxels equal to ``overlay_nodata`` are transparent; a heatmap may use a
+        coarser grid than the image, which loads faster. If this is ``None``
+        (default), only the image is shown.
     labels : dict or None
         Maps label numbers to names, shown on hover. Unnamed labels show as
-        "Label N".
+        "Label N". In heatmap mode they name the ``regions``.
     details : dict or None
         Maps a label number to what the hover popup shows for it:
         ``{"name": str, "rows": [[label, value], ...], "blocks": [...]}``. Only a
@@ -333,13 +396,17 @@ def viewer(
         error, so a typo does not silently show nothing. The details are not sent
         with the page: the browser fetches them in small batches when the pointer
         first reaches a label, so tens of thousands of labels stay fast.
+        Segmentation mode only; over a heatmap, hovering shows the region's name
+        and the value.
     selected : int, str or None
         A label number or name. If set, only that label stays visible and the view
         scrolls to it. Changing it does not reload the volumes. If this is
-        ``None`` (default), all labels are shown.
+        ``None`` (default), all labels are shown. In heatmap mode it selects a
+        region of ``regions``: only its outline is drawn.
     window : tuple of float, or None
-        The initial display range (lower, upper), for example ``(-160, 240)`` for
-        soft tissue on a CT. If this is ``None`` (default), the full range is used.
+        The initial display range (lower, upper) of ``image``, for example
+        ``(-160, 240)`` for soft tissue on a CT. If this is ``None`` (default),
+        the full range is used.
     orientations : sequence of str
         The orientation buttons offered, in this order: any of ``"axial"``,
         ``"coronal"``, ``"sagittal"`` and ``"three-up"`` (coronal, axial and
@@ -347,10 +414,58 @@ def viewer(
     start : str or None
         The orientation shown first; it must be one of ``orientations``. If this is
         ``None`` (default), the first of ``orientations`` is shown.
+    overlay_type : {"segmentation", "heatmap"} or None
+        How to draw ``overlay``. ``None`` (default) means ``"segmentation"``.
+    overlay_window : tuple of float, or None
+        The display range (lower, upper) of a heatmap, for example
+        ``(0.88, 1.12)``. Values outside it take the end colours. If this is
+        ``None`` (default), the range of ``colormap`` is used, or ``(0.88,
+        1.12)`` without one.
+    overlay_center : float or None
+        The neutral heatmap value, drawn white on the built-in diverging colour
+        scale. If this is ``None`` (default), the ``colormap`` file's
+        ``neutral`` is used, or 1.0 without one, which suits odds ratios.
+    show_legend : bool
+        Whether a heatmap viewer draws its own colour bar. Turn this off when the
+        page shows one shared legend. This is True by default.
+    overlay_opacity : float
+        The starting heatmap opacity, from 0 to 1. The viewer's "Overlay" slider
+        changes it from there. This is 1.0 by default.
+    overlay_opacity_curve : float
+        Bends the opacity slider: values above 1 make low settings stronger
+        (opacity = 1 - (1 - slider) ** curve). This is 1.0 by default, so the
+        slider maps straight to opacity.
+    overlay_nodata : float
+        The heatmap value meaning "no data", drawn transparent. It must be below
+        every real value; if 0 is a real value in your map, write something like
+        -9999 into the file instead. NaN is not supported. This is 0.0 by default.
+    colormap : str, Path or None
+        A colour map file for the heatmap: optional ``# name:``, ``# units:``
+        and ``# neutral:`` lines, then one ``value,r,g,b`` stop per line, with
+        values strictly increasing and colours from 0 to 255. The first and
+        last value are the display range unless ``overlay_window`` is set, and
+        the legend follows the file. Switching to another file does not reload
+        the volumes. If this is ``None`` (default), a blue-white-red diverging
+        scale centred on ``overlay_center`` is used.
+    overlay_label : str or None
+        What a heatmap value means, such as ``"Odds ratio for T2D per SD of
+        organ volume"``. Hovering a voxel with data shows it in a popup with the
+        value. If this is ``None`` (default), the ``colormap`` file's name and
+        units are used, or "Overlay value" without one. Heatmap mode only.
+    regions : str, Path or None
+        A label volume on the same grid as ``image``, shown with a heatmap: each
+        voxel holds a region number (0 is background), such as an organ or atlas
+        mask. Hovering names the region under the pointer next to the heatmap
+        value, and clicking a region selects it: only its outline is drawn and
+        the view scrolls to it. ``labels`` names the regions. If this is ``None``
+        (default), a heatmap has no regions. Heatmap mode only.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
-        "value": v, "label": n}``. Requires ``key``.
+        "value": v, "label": n}``. In heatmap mode ``label`` is the region under
+        the click (``None`` without ``regions`` or on background), and the click
+        also has ``"overlay"``: the heatmap value, or ``None`` where there is no
+        data. Requires ``key``.
     key : str or None
         A unique key for this viewer.
     height : int
@@ -368,6 +483,12 @@ def viewer(
     --------
     >>> import vizlish as vz
     >>> vz.viewer("ct.nii.gz", overlay="organs.nii.gz", labels={1: "Spleen"})
+    >>> vz.viewer(
+    ...     "ct.nii.gz",
+    ...     overlay="odds_ratio.nii.gz",
+    ...     overlay_type="heatmap",
+    ...     overlay_window=(0.88, 1.12),
+    ... )
     """
     if not any(_DIST.glob("viewer-*.js")):
         raise StreamlitAPIException(
@@ -379,6 +500,18 @@ def viewer(
     if problem:
         raise StreamlitAPIException(
             f"vz.viewer: {problem}", error_id="viewer-orientations-invalid"
+        )
+    if overlay_type is not None and overlay_type not in _OVERLAY_TYPES:
+        raise StreamlitAPIException(
+            f"vz.viewer overlay_type must be one of {_OVERLAY_TYPES}, "
+            f"got {overlay_type!r}.",
+            error_id="viewer-bad-overlay-type",
+        )
+    if regions is not None and overlay_type != "heatmap":
+        raise StreamlitAPIException(
+            "vz.viewer regions only works with overlay_type='heatmap'; for a label "
+            "overlay, pass the label volume as overlay.",
+            error_id="viewer-regions-without-heatmap",
         )
     names = labels or {}
     chosen = None if selected is None else _label(selected, names)
@@ -392,6 +525,16 @@ def viewer(
             "mask_url": _url(overlay) if overlay is not None else None,
             "labels": {str(number): name for number, name in names.items()},
             "window": list(window) if window else None,
+            "overlay_type": overlay_type,
+            "overlay_window": list(overlay_window) if overlay_window else None,
+            "overlay_center": overlay_center,
+            "show_legend": show_legend,
+            "overlay_opacity": overlay_opacity,
+            "overlay_opacity_curve": overlay_opacity_curve,
+            "overlay_nodata": overlay_nodata,
+            "colormap": _colormap(colormap) if colormap is not None else None,
+            "overlay_label": overlay_label,
+            "regions_url": _url(regions) if regions is not None else None,
             "selected": chosen,
             "orientations": list(orientations),
             "start": start or orientations[0],

@@ -34,8 +34,8 @@ def test_key_rows_use_yaml_words():
     viewer = next(m for m in reference.models() if m.path == "views.<name>")
     keys = {k.key: k for k in viewer.keys}
     assert keys["image"].required
-    assert keys["picker"].type == "true/false"
-    assert keys["picker"].default == "false"
+    assert keys["dropdown"].type == "true/false"
+    assert keys["dropdown"].default == "false"
     assert keys["height"].type == "whole number"
     assert keys["window"].type == "list of number"
     assert keys["type"].type == "'viewer'"

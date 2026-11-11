@@ -27,16 +27,25 @@ sources:
   anatomy: {kind: volume, path: scan.nii.gz}
   organs: {kind: labels, path: organs.nii.gz, names: organ_names.txt}
   results: {kind: table, path: results.txt, key: id}
+  odds_ratio: {kind: map, path: odds_ratio.nii.gz, label: Odds ratio}
+  or_colours: {kind: colormap, path: odds_ratio_colours.txt}
 views:
   scan:
     type: viewer
     image: anatomy
     labels: organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     contents:
       - {type: rows, source: results, columns: [volume_ml, p]}
       - {type: link, source: results, column: more, text: More about this organ}
+  odds:
+    type: viewer
+    title: Odds ratio per voxel
+    image: anatomy
+    labels: organs
+    map: odds_ratio
+    colormap: or_colours
 """
 
 _ORGANS = (  # id, name, centre (x, y, z) and radii in voxels, volume in ml, p
@@ -44,6 +53,17 @@ _ORGANS = (  # id, name, centre (x, y, z) and radii in voxels, volume in ml, p
     (2, "Spleen", (23, 17, 16), (3, 4, 4), 190.0, 0.21),
     (3, "Kidney", (17, 24, 14), (3, 3, 5), 160.0, 0.048),
 )
+_ODDS_RATIOS = {1: 1.08, 2: 0.93, 3: 1.04}  # made-up effect of each organ
+_COLOURS = """# name: Odds ratio
+# units: odds ratio
+# neutral: 1.0
+value,r,g,b
+0.9,0,0,200
+0.95,110,170,255
+1.0,255,255,255
+1.05,250,160,80
+1.1,170,0,0
+"""
 
 
 def _write_nifti(path: Path, array: np.ndarray) -> None:
@@ -72,7 +92,21 @@ def _ellipsoid(centre: tuple[int, ...], radii: tuple[int, ...]) -> np.ndarray:
     inside = sum(
         ((a - c) / r) ** 2 for a, c, r in zip(axes, centre, radii, strict=True)
     )
-    return inside <= 1
+    # `sum` starts from 0, so the checker sees int | array; the result is an array.
+    return np.asarray(inside <= 1)
+
+
+def _odds_ratio(labels: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """A made-up odds-ratio map: a gentle left-right trend, each organ its own value.
+
+    Voxels outside the torso hold 0, the map's default `nodata`, so they stay clear.
+    """
+    torso = _ellipsoid((16, 16, 16), (14, 10, 14))
+    trend = np.linspace(-0.03, 0.03, _SIZE, dtype=np.float32)[:, None, None]
+    odds = 1.0 + trend + rng.normal(0, 0.004, labels.shape).astype(np.float32)
+    for label, value in _ODDS_RATIOS.items():
+        odds[labels == label] = value
+    return np.where(torso, odds, 0).astype(np.float32)
 
 
 def write_example(folder: Path) -> Path:
@@ -88,13 +122,15 @@ def write_example(folder: Path) -> Path:
     image += rng.normal(0, 3, image.shape).astype(np.float32)
     _write_nifti(folder / "scan.nii.gz", image)
     _write_nifti(folder / "organs.nii.gz", labels)
+    _write_nifti(folder / "odds_ratio.nii.gz", _odds_ratio(labels, rng))
+    (folder / "odds_ratio_colours.txt").write_text(_COLOURS)
     (folder / "organ_names.txt").write_text(
         "id\tname\n" + "".join(f"{i}\t{n}\n" for i, n, *_ in _ORGANS)
     )
     (folder / "results.txt").write_text(
         "id\tname\tvolume_ml\tp\tmore\n"
         + "".join(
-            f"{i}\t{n}\t{ml}\t{p}\thttps://example.org\n"
+            f"{i}\t{n}\t{ml}\t{p}\thttps://en.wikipedia.org/wiki/{n}\n"
             for i, n, _c, _r, ml, p in _ORGANS
         )
     )

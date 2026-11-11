@@ -111,7 +111,7 @@ def render(spec: Spec, *, page_config: bool = True) -> None:
     _heading(page)
     if page.credits:
         _credits(page.credits)
-    ctx = Context(spec.root, spec.sources, spec.views)
+    ctx = Context(spec.root, spec.sources, spec.views, spec.layout)
 
     def draw(name: str) -> None:
         view = spec.views[name]

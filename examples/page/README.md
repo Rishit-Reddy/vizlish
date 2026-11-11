@@ -108,8 +108,9 @@ Two YAML habits cause most trouble:
 
 ## Not here yet
 
-This version reads only `vizlish` and `page`. The sources, views, layout and
-governance parts of a study are planned and not built. A footer that records the
+This example uses only `vizlish` and `page`. Sources, views and `layout` are built:
+see `examples/gwas/`, `examples/t2d_organ/` and `examples/t2d_voxel/`. The governance
+part of a study is planned and not built. A footer that records the
 data release and code version automatically is also planned; until then,
 `data_release` and `page_version` are typed by hand.
 

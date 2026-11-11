@@ -1,10 +1,11 @@
-"""Popup block: a picture per label, from a path pattern containing ``{id}``."""
+"""Contents block: a picture per label, from a path pattern containing ``{id}``."""
 
 from __future__ import annotations
 
 import dataclasses
 from typing import TYPE_CHECKING, Any, Literal
 
+import streamlit as st
 from vizlish._page.sources import resolve
 from vizlish._viewer import _url
 
@@ -37,3 +38,10 @@ def to_detail(block: Model, label_id: int, ctx: Context) -> dict[str, Any] | Non
     if block.caption:
         detail["caption"] = block.caption
     return detail
+
+
+def to_streamlit(block: Model, label_id: int, ctx: Context) -> None:
+    """Draw the label's picture on the page; nothing when it has no file."""
+    file = ctx.path(block.path.replace("{id}", str(label_id)))
+    if file.is_file():
+        st.image(str(file), caption=block.caption)

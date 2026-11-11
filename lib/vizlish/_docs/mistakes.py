@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING
 
-import yaml
+import yaml  # type: ignore[import-untyped]
 
 from streamlit.errors import StreamlitAPIException
 from vizlish._docs import example_study
@@ -29,8 +29,9 @@ class Mistake:
 _CHANGES = (
     ("A misspelt view type", "type: viewer", "type: veiwer"),
     ("A source of the wrong kind", "image: anatomy", "image: organs"),
-    ("An unknown key", "picker: true", "pickr: true"),
+    ("An unknown key", "dropdown: true", "dropdwn: true"),
     ("A path outside the study folder", "path: scan.nii.gz", "path: ../scan.nii.gz"),
+    ("A volume used as a result map", "map: odds_ratio", "map: anatomy"),
 )
 
 

@@ -72,7 +72,10 @@ def test_sources_are_chosen_by_kind_with_a_hint_for_typos() -> None:
     )
     assert built["a"] == TableSource("table", "t.txt", "id")
     assert errors == [
-        "sources.b.kind: 'volum' is not allowed; use one of 'volume', 'labels', 'table'; did you mean 'volume'?"
+        (
+            "sources.b.kind: 'volum' is not allowed; use one of 'volume', 'labels', "
+            "'table', 'map', 'colormap'; did you mean 'volume'?"
+        )
     ]
 
 
