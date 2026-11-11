@@ -1,4 +1,4 @@
-# ruff: noqa: INP001
+# ruff: noqa: N999
 """The Vizlish CT viewer website: pick an organ, hover for details, see its analysis.
 
 Run it from the repository root (setup steps are in examples/README.md):
@@ -25,8 +25,6 @@ from support.synthetic_t2d import (
     organ_order,
     results_table,
 )
-
-
 
 ROOT = Path(__file__).parent / "data" / "dataset_for_visualization_project" / "dataset_for_visualization_project"
 IMAGES = ROOT / "images"

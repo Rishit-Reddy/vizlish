@@ -1,5 +1,4 @@
-
-# ruff: noqa: INP001
+# ruff: noqa: N999
 """The Vizlish CT viewer website: pick an organ, hover for details, see its analysis."""
 
 import json
@@ -98,12 +97,12 @@ def t2d_panel(organ: dict[str, Any] | None, key_suffix: str, subject_details: di
     vz.caption("SYNTHETIC T2D RESULTS...")
     names_dict = {d["key"]: d["name"] for d in subject_details.values()}
     left_col, right_col = vz.columns(2)
-    
+
     measure = left_col.selectbox(
         "Measure",
         list(MEASURES),
         format_func=lambda m: f"{m} ({MEASURES[m]})",
-        key=f"t2d_measure_{key_suffix}", 
+        key=f"t2d_measure_{key_suffix}",
     )
     if organ is None:
         model = right_col.selectbox(
@@ -127,7 +126,7 @@ def t2d_panel(organ: dict[str, Any] | None, key_suffix: str, subject_details: di
         spec = forest_spec(table, "model", list(MODELS), "Model")
         file_name = f"t2d_synthetic_{organ['key']}_{measure}.csv"
         vz.caption(" · ".join(f"{m}: {adj}" for m, (adj, _) in MODELS.items()))
-        
+
     vz.vega_lite_chart(spec, width="stretch")
     vz.dataframe(
         table[["name", "sex", "model", "odds_ratio", "ci_low", "ci_high", "p", "n"]],
@@ -164,7 +163,7 @@ with side:
     )
 selected = label_by_name.get(organ)
 
-# VIEWERS (MALE & FEMALE)
+# Viewers, male and female side by side.
 col1, col2 = vz.columns(2)
 
 viewer_details_male = (
@@ -229,7 +228,7 @@ with group1:
                 vz.vega_lite_chart(
                     manhattan_spec(info["gwas"]["points"]), width="stretch"
                 )
-                
+
 with group2:
     if not has_organs:
         vz.info("Choose the 104-organ segmentation to pick an organ.")

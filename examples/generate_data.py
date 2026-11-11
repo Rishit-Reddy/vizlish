@@ -1,3 +1,4 @@
+# ruff: noqa: T201
 """Generate synthetic odds-ratio heatmaps (NIfTI) from a CT volume.
 
 Differences from the first version:
@@ -15,6 +16,8 @@ Differences from the first version:
     affine, so it still lines up with the full-resolution CT.
 """
 
+from __future__ import annotations
+
 import zlib
 from pathlib import Path
 
@@ -28,7 +31,9 @@ IMAGES = ROOT / "images"
 OR_RANGE = 0.12  # values stay inside 1 +/- 0.12, i.e. 0.88 to 1.12
 
 
-def smooth_field(shape, sigma, rng):
+def smooth_field(
+    shape: tuple[int, ...], sigma: float, rng: np.random.Generator
+) -> np.ndarray:
     """Smooth random field, rescaled to zero mean and unit standard deviation."""
     field = rng.standard_normal(shape).astype(np.float32)
     field = gaussian_filter(field, sigma=sigma, truncate=3.0)
@@ -36,14 +41,14 @@ def smooth_field(shape, sigma, rng):
 
 
 def create_synthetic_or_map(
-    reference_file,
-    output_name,
+    reference_file: str,
+    output_name: str,
     *,
-    labelmap=None,
-    label_effects=None,
-    downsample=2,
-    nodata=0.0,
-):
+    labelmap: str | None = None,
+    label_effects: dict[int, float] | None = None,
+    downsample: int = 2,
+    nodata: float = 0.0,
+) -> None:
     """Write one synthetic odds-ratio volume.
 
     labelmap / label_effects (optional): a segmentation on the same grid as the CT

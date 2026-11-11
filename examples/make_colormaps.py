@@ -1,3 +1,4 @@
+# ruff: noqa: T201
 """Example colour map files for the volume viewer, plus a reader/writer.
 
 File format (plain text, one stop per line, easy to write by hand or from code):
@@ -21,11 +22,23 @@ File format (plain text, one stop per line, easy to write by hand or from code):
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TypeAlias
 
 OUT = Path(__file__).parent / "colormaps"
 
+Color: TypeAlias = tuple[int, int, int]
+Stops: TypeAlias = list[tuple[float, Color]]
 
-def write_colormap(path, stops, *, name, units="", kind="sequential", neutral=None):
+
+def write_colormap(
+    path: str | Path,
+    stops: Stops,
+    *,
+    name: str,
+    units: str = "",
+    kind: str = "sequential",
+    neutral: float | None = None,
+) -> None:
     """Write stops [(value, (r, g, b)), ...] to a colour map text file."""
     lines = [f"# name: {name}"]
     if units:
@@ -36,13 +49,14 @@ def write_colormap(path, stops, *, name, units="", kind="sequential", neutral=No
     lines.append("value,r,g,b")
     for value, (r, g, b) in stops:
         lines.append(f"{value:g},{r},{g},{b}")
-    Path(path).write_text("\n".join(lines) + "\n")
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def read_colormap(path):
+def read_colormap(path: str | Path) -> tuple[dict[str, str], Stops]:
     """Read a colour map file. Returns (metadata dict, [(value, (r, g, b)), ...])."""
-    meta, stops = {}, []
-    for raw in Path(path).read_text().splitlines():
+    meta: dict[str, str] = {}
+    stops: Stops = []
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line:
             continue
@@ -60,7 +74,7 @@ def read_colormap(path):
     return meta, stops
 
 
-def scaled(fractions_and_colors, lo, hi):
+def scaled(fractions_and_colors: Stops, lo: float, hi: float) -> Stops:
     """Place colours given at fractions 0..1 onto the value range lo..hi."""
     return [(lo + f * (hi - lo), c) for f, c in fractions_and_colors]
 
@@ -107,7 +121,8 @@ DIVERGING = [
 ]
 
 
-def diverging(lo, hi, center):
+def diverging(lo: float, hi: float, center: float) -> Stops:
+    """Place the DIVERGING stops on lo..hi, with white at center."""
     return [
         (center + s * ((hi - center) if s > 0 else (center - lo)), c) for s, c in DIVERGING
     ]
@@ -138,16 +153,16 @@ EXAMPLES = [
 ]
 
 
-def preview(files, out):
+def preview(files: list[Path], out: Path) -> None:
     """Save a PNG with one colour bar per file, for a quick visual check."""
-    import matplotlib
+    import matplotlib as mpl
 
-    matplotlib.use("Agg")
+    mpl.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
 
     fig, axes = plt.subplots(len(files), 1, figsize=(8, 0.9 * len(files) + 0.4))
-    for ax, f in zip(axes, files):
+    for ax, f in zip(axes, files, strict=True):
         meta, stops = read_colormap(f)
         values = np.array([v for v, _ in stops])
         colors = np.array([c for _, c in stops], float) / 255

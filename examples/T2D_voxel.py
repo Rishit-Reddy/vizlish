@@ -1,4 +1,4 @@
-# ruff: noqa: INP001
+# ruff: noqa: N999
 """The Vizlish CT viewer website: UK Biobank T2D Voxel-wise Association Viewer."""
 
 import json
@@ -95,12 +95,18 @@ def render_legend(cmap_file: Path) -> None:
         title += f" ({meta['units']})"
     vz.markdown(
         f"""
-        <div style="display: flex; flex-direction: column; align-items: center; margin: 5px auto 20px auto; font-family: system-ui, sans-serif; width: 100%;">
+        <div style="display: flex; flex-direction: column; align-items: center;
+                    margin: 5px auto 20px auto; font-family: system-ui, sans-serif;
+                    width: 100%;">
             <div style="font-size: 11px; font-weight: 600; margin-bottom: 6px; color: inherit;">
                 {title}
             </div>
-            <div style="width: 100%; max-width: 600px; height: 14px; background: linear-gradient(to right, {gradient}); border-radius: 3px; border: 1px solid rgba(128,128,128,0.3);"></div>
-            <div style="display: flex; justify-content: space-between; width: 100%; max-width: 600px; font-size: 10px; color: inherit; margin-top: 4px;">
+            <div style="width: 100%; max-width: 600px; height: 14px;
+                        background: linear-gradient(to right, {gradient});
+                        border-radius: 3px; border: 1px solid rgba(128,128,128,0.3);"></div>
+            <div style="display: flex; justify-content: space-between; width: 100%;
+                        max-width: 600px; font-size: 10px; color: inherit;
+                        margin-top: 4px;">
                 {labels}
             </div>
         </div>
