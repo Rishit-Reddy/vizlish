@@ -181,6 +181,20 @@ export const valueHover = (value: number, opts: HeatmapOptions): Hover => ({
   rows: [["Value", formatValue(value)]],
 })
 
+/**
+ * The hover popup over a heatmap with regions: the region's name as the heading and
+ * the value under it. Either may be missing (outside every region, or no data).
+ */
+export function regionValueHover(
+  region: string | undefined,
+  value: number | undefined,
+  opts: HeatmapOptions,
+): Hover | undefined {
+  if (region === undefined) return value === undefined ? undefined : valueHover(value, opts)
+  if (value === undefined) return { name: region }
+  return { name: region, rows: [[valueLabel(opts), formatValue(value)]] }
+}
+
 type OpacityActor = {
   getMapper?: () => { getSampleDistance?: () => number }
   getProperty: () => {
@@ -328,7 +342,9 @@ export function createHeatmap(
 
   /** The popup and readout for a value, using the current options' label. */
   const hover = (value: number) => valueHover(value, opts)
+  const regionHover = (region: string | undefined, value: number | undefined) =>
+    regionValueHover(region, value, opts)
   const label = () => valueLabel(opts)
 
-  return { attach, style, valueAt, hover, label }
+  return { attach, style, valueAt, hover, regionHover, label }
 }

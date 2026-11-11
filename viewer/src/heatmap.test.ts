@@ -9,6 +9,7 @@ import {
   isNoData,
   opacityPoints,
   opacityUnitDistance,
+  regionValueHover,
   stopT,
   valueHover,
   valueLabel,
@@ -177,5 +178,22 @@ describe("valueLabel and valueHover", () => {
       name: "Odds ratio",
       rows: [["Value", "1.035"]],
     })
+  })
+})
+
+describe("regionValueHover", () => {
+  const opts = { label: "Odds ratio" }
+
+  it("names the region and shows the value under it", () => {
+    expect(regionValueHover("Liver", 1.0347, opts)).toEqual({ name: "Liver", rows: [["Odds ratio", "1.035"]] })
+  })
+
+  it("shows just the region where there is no value, and just the value outside regions", () => {
+    expect(regionValueHover("Liver", undefined, opts)).toEqual({ name: "Liver" })
+    expect(regionValueHover(undefined, 0.9, opts)).toEqual({ name: "Odds ratio", rows: [["Value", "0.9"]] })
+  })
+
+  it("shows nothing outside every region and every value", () => {
+    expect(regionValueHover(undefined, undefined, opts)).toBeUndefined()
   })
 })

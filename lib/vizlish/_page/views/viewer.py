@@ -1,4 +1,4 @@
-"""View: the volume viewer, with labels (picker, contents per label) or a result map."""
+"""View: the volume viewer, with labels (picker, contents per label), a result map, or both."""
 
 from __future__ import annotations
 
@@ -33,14 +33,14 @@ def _empty_text(picker_label: str) -> str:
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    """A 3D volume viewer, with labels (a picker, contents per label) or a result map."""
+    """A 3D volume viewer with labels (a picker, contents per label), a result map, or both."""
 
     type: Literal["viewer"]  # selects this view type
     image: str  # a volume source
     title: str | None = None  # a heading above the viewer, e.g. "Male"
     labels: str | None = None  # a labels source
     map: str | None = (
-        None  # a map source drawn as a heatmap over the image; not with `labels`
+        None  # a map source drawn as a heatmap; `labels` then names its regions
     )
     colormap: str | None = (
         None  # a colormap source for `map`; blue-white-red without one
@@ -92,8 +92,11 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
 def _check_map(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
     if view.map and not isinstance(ctx.sources.get(view.map), MapSource):
         errors.append(f"{path}.map: {view.map!r} is not a map source")
-    if view.map and view.labels:
-        errors.append(f"{path}: a viewer shows `labels` or a `map`, not both")
+    if view.map and view.hover == "contents":
+        errors.append(
+            f"{path}.hover: over a map, hovering shows the region's name and the "
+            "value, and contents go on the page; leave `hover` out"
+        )
     if view.colormap and not view.map:
         errors.append(f"{path}.colormap: only used with `map`; add one or delete this")
     elif view.colormap and not isinstance(
@@ -151,9 +154,6 @@ def render(view: Model, ctx: Context, name: str) -> None:
 
     if view.title:
         st.subheader(view.title)
-    if view.map:
-        _heatmap(view, view.map, ctx, image, key)
-        return
     if view.picker:
 
         def on_pick() -> None:
@@ -168,42 +168,47 @@ def render(view: Model, ctx: Context, name: str) -> None:
             on_change=on_pick,
         )
         selected = by_name.get(picked) if picked else None
-    _viewer.viewer(
-        image,
-        overlay,
-        labels=names or None,
-        details=_details(view, names, ctx)
-        if view.contents and view.hover == "contents"
-        else None,
-        selected=selected,
-        window=tuple(view.window) if view.window else None,  # type: ignore[arg-type]
-        orientations=view.orientations,
-        start=view.start,
-        on_click=on_click,
-        key=key,
-        height=view.height,
-    )
-    if view.contents and view.hover == "name" and not panel.has_panel(ctx, name):
+    window = tuple(view.window) if view.window else None
+    if view.map:
+        # The map is drawn as a heatmap; the labels, if any, are its regions.
+        source = ctx.map(view.map)
+        _viewer.viewer(
+            image,
+            ctx.path(source.path),
+            labels=names or None,
+            selected=selected,
+            window=window,  # type: ignore[arg-type]
+            overlay_type="heatmap",
+            colormap=ctx.colormap(view.colormap) if view.colormap else None,
+            overlay_nodata=source.nodata,
+            overlay_label=source.label,
+            overlay_opacity=view.opacity,
+            show_legend=view.legend,
+            regions=overlay,
+            orientations=view.orientations,
+            start=view.start,
+            on_click=on_click,
+            key=key,
+            height=view.height,
+        )
+    else:
+        _viewer.viewer(
+            image,
+            overlay,
+            labels=names or None,
+            details=_details(view, names, ctx)
+            if view.contents and view.hover == "contents"
+            else None,
+            selected=selected,
+            window=window,  # type: ignore[arg-type]
+            orientations=view.orientations,
+            start=view.start,
+            on_click=on_click,
+            key=key,
+            height=view.height,
+        )
+    on_page = view.hover == "name" or view.map
+    if view.contents and on_page and not panel.has_panel(ctx, name):
         panel.draw(
             ctx, name, _empty_text(view.picker_label), panel.plots_per_row(ctx, name)
         )
-
-
-def _heatmap(view: Model, map_name: str, ctx: Context, image: Any, key: str) -> None:
-    """The image with the result map on top; a map has no labels, so nothing to select."""
-    source = ctx.map(map_name)
-    _viewer.viewer(
-        image,
-        ctx.path(source.path),
-        window=tuple(view.window) if view.window else None,  # type: ignore[arg-type]
-        overlay_type="heatmap",
-        colormap=ctx.colormap(view.colormap) if view.colormap else None,
-        overlay_nodata=source.nodata,
-        overlay_label=source.label,
-        overlay_opacity=view.opacity,
-        show_legend=view.legend,
-        orientations=view.orientations,
-        start=view.start,
-        key=key,
-        height=view.height,
-    )

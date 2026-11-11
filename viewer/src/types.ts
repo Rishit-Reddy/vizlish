@@ -16,6 +16,7 @@ export interface ViewerData {
   overlay_nodata?: number | null // heatmap value meaning "no data" (transparent)
   colormap?: ColormapFile | null // heatmap colour map read from a file; null uses the built-in scale
   overlay_label?: string | null // what a heatmap value means, shown with it on hover
+  regions_url?: string | null // a label volume under a heatmap: names regions on hover, selects on click
   selected?: number | null // show only this label and scroll to it; null shows all
   orientations?: Orientation[] // the orientation buttons offered, in order
   start?: Orientation // the orientation shown first

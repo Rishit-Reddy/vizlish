@@ -420,7 +420,8 @@ def test_a_map_is_drawn_as_a_heatmap_with_its_colour_map(
     assert call["overlay_opacity"] == 0.6
     assert call["show_legend"] is False
     assert call["window"] == (-160.0, 240.0)
-    assert "labels" not in call  # a map has no labels to name or select
+    assert call["labels"] is None  # no regions: nothing to name or select
+    assert call["regions"] is None
 
 
 def test_a_map_without_a_colour_map_uses_the_built_in_scale(
@@ -450,8 +451,8 @@ def test_a_map_without_a_colour_map_uses_the_built_in_scale(
         ),
         (
             "    map: or_map\n",
-            "    map: or_map\n    labels: or_map\n",
-            "views.male: a viewer shows `labels` or a `map`, not both",
+            "    map: or_map\n    hover: contents\n",
+            "views.male.hover: over a map, hovering shows the region's name",
         ),
         ("opacity: 0.6", "opacity: 1.5", "opacity is 1.5; use a number from 0 to 1"),
     ],
@@ -473,3 +474,50 @@ def test_a_bad_colour_map_file_is_reported_at_load(map_study: Path) -> None:
         "sources.or_scale.path: needs at least two stops with strictly increasing values"
         in _problems(map_study)
     )
+
+
+def _map_with_regions(map_study: Path) -> None:
+    """Add an organ mask, its names and a result table to the map study's viewer."""
+    root = map_study.parent
+    (root / "Volumes" / "organs.nii.gz").write_bytes(b"nifti")
+    (root / "names.txt").write_text("id\tname\n1\tLiver\n2\tSpleen\n", encoding="utf-8")
+    (root / "results.txt").write_text("id\tOR\n1\t1.08\n", encoding="utf-8")
+    text = _MAP_STUDY.replace(
+        "  or_scale:",
+        "  organs: {kind: labels, path: Volumes/organs.nii.gz, names: names.txt}\n"
+        "  results: {kind: table, path: results.txt}\n"
+        "  or_scale:",
+    ).replace(
+        "    map: or_map\n",
+        "    map: or_map\n    labels: organs\n    picker: true\n"
+        "    contents:\n      - {type: rows, source: results, columns: [OR]}\n",
+    )
+    map_study.write_text(text, encoding="utf-8")
+
+
+def test_labels_with_a_map_become_its_regions(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A viewer with `labels` and `map` draws the heatmap with the labels as regions."""
+    _map_with_regions(map_study)
+    app = _run(map_study)
+    assert not app.exception
+    (call,) = calls
+    root = map_study.parent.resolve()
+    assert call["overlay"] == root / "Maps" / "or.nii.gz"
+    assert call["overlay_type"] == "heatmap"
+    assert call["regions"] == root / "Volumes" / "organs.nii.gz"
+    assert call["labels"] == {1: "Liver", 2: "Spleen"}
+    assert callable(call["on_click"])
+
+
+def test_picking_a_region_over_a_map_shows_its_contents(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Picking a region selects it in the heatmap viewer and shows its contents below."""
+    _map_with_regions(map_study)
+    app = _run(map_study, picked="Liver")
+    assert not app.exception
+    assert calls[-1]["selected"] == 1
+    assert [s.value for s in app.subheader] == ["Male", "Liver"]
+    assert list(app.dataframe[0].value["Value"]) == ["1.08"]

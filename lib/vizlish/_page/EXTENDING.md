@@ -97,11 +97,16 @@ Viewer side, only if the viewer can't draw it yet:
 
 ## Result maps (built)
 
-A viewer shows `labels` or a `map`, not both. A `map` source (`kind: map`, with `nodata`
-and `label`) is drawn as a heatmap over the image; `colormap:` names a `kind: colormap`
-source (the lab's `value,r,g,b` text file, read and checked at load by
-`_viewer._colormap`). `opacity` sets the starting opacity and `legend: false` hides the
-colour bar. Hovering shows the map's `label` with the value. Tests are in
+A `map` source (`kind: map`, with `nodata` and `label`) is drawn as a heatmap over the
+image; `colormap:` names a `kind: colormap` source (the lab's `value,r,g,b` text file,
+read and checked at load by `_viewer._colormap`). `opacity` sets the starting opacity and
+`legend: false` hides the colour bar. Hovering shows the map's `label` with the value.
+
+A viewer may have `labels` and a `map` together: the labels are then the map's regions
+(`vz.viewer(regions=...)`, a third volume on the image's grid). Hovering shows the
+region's name with the value; picking or clicking a region selects it, outlines only that
+region (no fill, so the heatmap stays visible) and shows its `contents` on the page. With
+nothing selected no region is drawn. `hover: contents` is refused with a map. Tests are in
 `vizlish_page_views_test.py`. `examples/t2d_voxel/` uses it.
 
 Not built: a layer switch (several maps in one viewer).

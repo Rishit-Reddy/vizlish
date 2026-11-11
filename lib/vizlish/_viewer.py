@@ -344,6 +344,7 @@ def viewer(
     overlay_nodata: float = 0.0,
     colormap: str | os.PathLike[str] | None = None,
     overlay_label: str | None = None,
+    regions: str | os.PathLike[str] | None = None,
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -370,7 +371,7 @@ def viewer(
         (default), only the image is shown.
     labels : dict or None
         Maps label numbers to names, shown on hover. Unnamed labels show as
-        "Label N". Segmentation mode only.
+        "Label N". In heatmap mode they name the ``regions``.
     details : dict or None
         Maps a label number to what the hover popup shows for it:
         ``{"name": str, "rows": [[label, value], ...], "blocks": [...]}``. Only a
@@ -395,11 +396,13 @@ def viewer(
         error, so a typo does not silently show nothing. The details are not sent
         with the page: the browser fetches them in small batches when the pointer
         first reaches a label, so tens of thousands of labels stay fast.
-        Segmentation mode only.
+        Segmentation mode only; over a heatmap, hovering shows the region's name
+        and the value.
     selected : int, str or None
         A label number or name. If set, only that label stays visible and the view
         scrolls to it. Changing it does not reload the volumes. If this is
-        ``None`` (default), all labels are shown. Segmentation mode only.
+        ``None`` (default), all labels are shown. In heatmap mode it selects a
+        region of ``regions``: only its outline is drawn.
     window : tuple of float, or None
         The initial display range (lower, upper) of ``image``, for example
         ``(-160, 240)`` for soft tissue on a CT. If this is ``None`` (default),
@@ -449,11 +452,20 @@ def viewer(
         organ volume"``. Hovering a voxel with data shows it in a popup with the
         value. If this is ``None`` (default), the ``colormap`` file's name and
         units are used, or "Overlay value" without one. Heatmap mode only.
+    regions : str, Path or None
+        A label volume on the same grid as ``image``, shown with a heatmap: each
+        voxel holds a region number (0 is background), such as an organ or atlas
+        mask. Hovering names the region under the pointer next to the heatmap
+        value, and clicking a region selects it: only its outline is drawn and
+        the view scrolls to it. ``labels`` names the regions. If this is ``None``
+        (default), a heatmap has no regions. Heatmap mode only.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
-        "value": v, "label": n}``. In heatmap mode ``label`` is the overlay
-        value, or ``None`` where there is no data. Requires ``key``.
+        "value": v, "label": n}``. In heatmap mode ``label`` is the region under
+        the click (``None`` without ``regions`` or on background), and the click
+        also has ``"overlay"``: the heatmap value, or ``None`` where there is no
+        data. Requires ``key``.
     key : str or None
         A unique key for this viewer.
     height : int
@@ -495,6 +507,12 @@ def viewer(
             f"got {overlay_type!r}.",
             error_id="viewer-bad-overlay-type",
         )
+    if regions is not None and overlay_type != "heatmap":
+        raise StreamlitAPIException(
+            "vz.viewer regions only works with overlay_type='heatmap'; for a label "
+            "overlay, pass the label volume as overlay.",
+            error_id="viewer-regions-without-heatmap",
+        )
     names = labels or {}
     chosen = None if selected is None else _label(selected, names)
     mount = st.components.v2.component(
@@ -516,6 +534,7 @@ def viewer(
             "overlay_nodata": overlay_nodata,
             "colormap": _colormap(colormap) if colormap is not None else None,
             "overlay_label": overlay_label,
+            "regions_url": _url(regions) if regions is not None else None,
             "selected": chosen,
             "orientations": list(orientations),
             "start": start or orientations[0],

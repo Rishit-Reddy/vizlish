@@ -61,6 +61,7 @@ export default function (component: Component) {
   const segId = `${id}-seg`
   const baseVolumeId = `cornerstoneStreamingImageVolume:${id}-base`
   const maskVolumeId = `cornerstoneStreamingImageVolume:${id}-mask`
+  const regionVolumeId = `cornerstoneStreamingImageVolume:${id}-regions`
 
   const root = document.createElement("div")
   root.style.cssText = "font:13px system-ui,sans-serif"
@@ -104,10 +105,12 @@ export default function (component: Component) {
     () => engine,
     startMode(data.orientations, data.start),
   )
-  const labels = createLabels(segId, maskVolumeId, viewportIds)
-  // A heatmap overlay holds continuous values, not labels: no selection, no
-  // label colours and no hover details. Changing the overlay type remounts.
+  // A heatmap overlay holds continuous values, not labels. Its regions, if any, come
+  // from a third volume (`regions_url`): drawn as an outline of the selected region,
+  // named on hover and selected on click. Changing the overlay type remounts.
   const isHeatmap = data.overlay_type === "heatmap"
+  const labelUrl = (d: ViewerData) => (isHeatmap ? d.regions_url : d.mask_url)
+  const labels = createLabels(segId, isHeatmap ? regionVolumeId : maskVolumeId, viewportIds)
   const heatmap = createHeatmap(id, maskVolumeId, viewportIds, views.viewport, () => engine?.render())
   const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
   // Hover details are fetched per bucket on first hover; the popup redraws when one arrives.
@@ -120,11 +123,18 @@ export default function (component: Component) {
     if (!base) return undefined
     const mask = cur.mask_url ? views.probe(idx, maskVolumeId, p) : undefined
     if (isHeatmap) {
-      // `label` carries the heatmap value, or undefined where there is no data.
-      return { ijk: base.ijk, value: base.value, label: mask ? heatmap.valueAt(mask.value) : undefined }
+      // `label` is the region under the pointer; `heat` the heatmap value, or
+      // undefined where there is no data.
+      const region = cur.regions_url ? views.probe(idx, regionVolumeId, p) : undefined
+      return {
+        ijk: base.ijk,
+        value: base.value,
+        label: region ? Math.round(region.value) : undefined,
+        heat: mask ? heatmap.valueAt(mask.value) : undefined,
+      }
     }
     const label = mask ? Math.round(mask.value) : undefined
-    return { ijk: base.ijk, value: base.value, label }
+    return { ijk: base.ijk, value: base.value, label, heat: undefined }
   }
 
   // The viewer owns the selection: a click sets or clears it (clickedSelection),
@@ -132,19 +142,20 @@ export default function (component: Component) {
   let selection: number | null = data.selected ?? null
   let passed: number | null = data.selected ?? null
 
-  // Show only the selected label and scroll to it; null shows every label.
+  // Show only the selected label and scroll to it. With nothing selected, a label
+  // overlay shows every label; regions over a heatmap show none.
   let applied: number | null | undefined
   const applySelection = () => {
     const mask = labels.labelmap()
     const sel = selection
-    if (!ready || !mask || !cur.mask_url || sel === applied || isHeatmap) return
+    if (!ready || !mask || !labelUrl(cur) || sel === applied) return
     applied = sel
     popup.hide()
     info.textContent = "Move the pointer over the volume to inspect a voxel."
     const ijk = sel === null ? undefined : labels.locate(sel)
     const world = ijk ? (mask.imageData!.indexToWorld(ijk) as Types.Point3) : undefined
     for (let i = 0; i < viewportIds.length; i++) {
-      labels.showOnly(viewportIds[i], sel)
+      labels.showOnly(viewportIds[i], sel, isHeatmap)
       if (world) views.viewport(i)?.jumpToWorld(world)
       views.syncSlider(i)
     }
@@ -169,8 +180,11 @@ export default function (component: Component) {
     // Both files download at once; the overlay is attached after the image.
     const baseLoading = loader.load("Image", data.base_url, baseVolumeId)
     const maskLoading = data.mask_url ? loader.load("Overlay", data.mask_url, maskVolumeId) : undefined
-    // If the image fails first, the overlay's own failure has nobody to report to.
+    const regionLoading =
+      isHeatmap && data.regions_url ? loader.load("Regions", data.regions_url, regionVolumeId) : undefined
+    // If the image fails first, the overlays' own failures have nobody to report to.
     maskLoading?.catch(() => {})
+    regionLoading?.catch(() => {})
     const base = await baseLoading
     if (disposed) return
     const setImageWindow = () => {
@@ -197,20 +211,23 @@ export default function (component: Component) {
       setImageWindow()
     }
 
-    if (maskLoading && !isHeatmap) {
-      const mask = await maskLoading
+    // A label volume must share the image's grid; a heatmap's regions are drawn as outlines.
+    const labelLoading = isHeatmap ? regionLoading : maskLoading
+    if (labelLoading) {
+      const what = isHeatmap ? "regions" : "overlay"
+      const mask = await labelLoading
       if (disposed) return
       if (mask.dimensions.join() !== base.dimensions.join()) {
         throw new Error(
-          `The overlay is ${mask.dimensions.join("×")} voxels but the image is ` +
+          `The ${what} volume is ${mask.dimensions.join("×")} voxels but the image is ` +
             `${base.dimensions.join("×")}; they must be on the same grid.`,
         )
       }
-      showStatus("Finding labels…")
+      showStatus(isHeatmap ? "Finding regions…" : "Finding labels…")
       // Let the browser paint the message before the scan blocks it.
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
       if (disposed) return
-      await labels.attach(mask as Types.IImageVolume, labelName)
+      await labels.attach(mask as Types.IImageVolume, labelName, isHeatmap)
     }
 
     views.setMode(views.getMode())
@@ -246,12 +263,14 @@ export default function (component: Component) {
         move: (e) => {
           const d = describe(idx, e)
           if (isHeatmap) {
-            const value = d?.label
+            const value = d?.heat
+            const region = d?.label ? labelName(d.label) : undefined
             info.textContent = d
               ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
+                (region === undefined ? "" : ` | ${region} (${d.label})`) +
                 (value === undefined ? "" : ` | ${heatmap.label()} ${formatValue(value)}`)
               : "outside volume"
-            popup.showHover(e, value === undefined ? undefined : heatmap.hover(value))
+            popup.showHover(e, heatmap.regionHover(region, value))
             return
           }
           const label = visibleHoverLabel(d?.label, selection)
@@ -265,14 +284,17 @@ export default function (component: Component) {
         click: (e) => {
           const d = describe(idx, e)
           if (!d) return
-          // Heatmap values are not labels, so a click there reports but does not select.
-          if (!isHeatmap) {
+          // A click selects the label (or region) under it; a heatmap without regions
+          // has nothing to select, so the click is only reported.
+          if (labelUrl(cur)) {
             selection = clickedSelection(d.label)
             applySelection()
-            popup.click(e, d.label)
+            if (!isHeatmap) popup.click(e, d.label)
             setState("selected", selection)
           }
-          trigger("click", { ijk: d.ijk, value: d.value, label: d.label ?? null })
+          const click: Record<string, unknown> = { ijk: d.ijk, value: d.value, label: d.label ?? null }
+          if (isHeatmap) click.overlay = d.heat ?? null
+          trigger("click", click)
         },
       },
       ac.signal,
@@ -301,7 +323,7 @@ export default function (component: Component) {
   const destroy = () => {
     ToolGroupManager.destroyToolGroup(toolGroupId)
     engine?.destroy()
-    for (const v of [baseVolumeId, maskVolumeId]) {
+    for (const v of [baseVolumeId, maskVolumeId, regionVolumeId]) {
       if (cache.getVolume(v)) cache.removeVolumeLoadObject(v)
     }
   }
@@ -311,6 +333,7 @@ export default function (component: Component) {
     accepts: (next) =>
       next.base_url === data.base_url &&
       next.mask_url === data.mask_url &&
+      next.regions_url === data.regions_url &&
       // The colour map, window, centre and legend restyle in place (see `update`).
       next.overlay_type === data.overlay_type &&
       next.overlay_opacity_curve === data.overlay_opacity_curve &&

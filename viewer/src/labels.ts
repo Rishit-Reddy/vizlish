@@ -120,7 +120,8 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
   }
 
   // Register the loaded labelmap as a segmentation drawn in every viewport.
-  const attach = async (mask: Types.IImageVolume, labelName: (v: number) => string) => {
+  // `outline` draws each region as an outline only, so a heatmap under it stays visible.
+  const attach = async (mask: Types.IImageVolume, labelName: (v: number) => string, outline = false) => {
     // Largest label value sizes the colour table. ponytail: full scan of the
     // labelmap on load; precompute it in the manifest if 20k labels get slow.
     const scalars = mask.voxelManager!.getCompleteScalarDataArray!() as ArrayLike<number>
@@ -155,12 +156,20 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
         },
       ])
     }
+    if (outline) {
+      const style = { renderFill: false, renderOutline: true, outlineWidth: 2, outlineOpacity: 1 }
+      segmentation.config.style.setStyle(
+        { segmentationId: segId, type: ToolsEnums.SegmentationRepresentations.Labelmap },
+        { ...style, renderFillInactive: false, renderOutlineInactive: true, outlineWidthInactive: 2 },
+      )
+    }
   }
 
-  // Show only `sel` in one viewport; null shows every label.
-  const showOnly = (vpId: string, sel: number | null) => {
+  // Show only `sel` in one viewport; null shows every label, or none with `noneHides`.
+  const showOnly = (vpId: string, sel: number | null, noneHides = false) => {
     for (const l of present) {
-      segmentation.config.visibility.setSegmentIndexVisibility(vpId, spec, l, sel === null || l === sel)
+      const visible = sel === null ? !noneHides : l === sel
+      segmentation.config.visibility.setSegmentIndexVisibility(vpId, spec, l, visible)
     }
   }
 

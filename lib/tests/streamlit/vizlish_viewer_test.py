@@ -263,6 +263,37 @@ def test_viewer_rejects_an_unknown_overlay_type(
         vz.viewer(volume, volume, overlay_type="contour")
 
 
+def test_viewer_passes_regions_under_a_heatmap(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A heatmap's regions reach the browser as a file URL, with their names."""
+    vz.viewer(
+        volume,
+        volume,
+        overlay_type="heatmap",
+        regions=volume,
+        labels={1: "Liver"},
+        key="v",
+    )
+    data = mounted["data"]
+    assert data["regions_url"] == data["base_url"]
+    assert data["labels"] == {"1": "Liver"}
+
+
+def test_viewer_has_no_regions_by_default(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Without `regions`, a heatmap has nothing to select."""
+    vz.viewer(volume, volume, overlay_type="heatmap")
+    assert mounted["data"]["regions_url"] is None
+
+
+def test_regions_need_a_heatmap(mounted: dict[str, Any], volume: Path) -> None:
+    """`regions` on a label overlay raises and says to pass the labels as overlay."""
+    with pytest.raises(StreamlitAPIException, match="regions only works with"):
+        vz.viewer(volume, volume, regions=volume)
+
+
 def _fetch_hover(client: TestClient, hover: dict[str, Any]) -> dict[str, Any]:
     """Fetch every bucket the viewer was given, as the browser would on hover."""
     entries: dict[str, Any] = {}

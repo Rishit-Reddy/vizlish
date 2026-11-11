@@ -2,13 +2,21 @@ vizlish: 1
 page:
   title: {text: T2D voxel-wise association viewer, icon: "🩻"}
   subtitle: Two CT scans with synthetic odds-ratio maps for type 2 diabetes
-  summary: Where in the body organ volume and fat fraction relate to type 2 diabetes, per voxel. The maps are made up.
+  summary: Where organ volume and fat fraction relate to type 2 diabetes, per voxel; hover for the organ and its odds ratio. The maps are made up.
   credits:
     data_terms: "The CT scans come from the course dataset and are not for sharing. The odds-ratio maps are synthetic."
 
 sources:
   female_ct: {kind: volume, path: Volumes/Female_CT.nii.gz}
   male_ct: {kind: volume, path: Volumes/Male_CT.nii.gz}
+  female_organs:
+    kind: labels
+    path: Volumes/Female_Organ_Mask.nii.gz
+    names: Organwise_Data/Organ_Mask_Names.txt
+  male_organs:
+    kind: labels
+    path: Volumes/Male_Organ_Mask.nii.gz
+    names: Organwise_Data/Organ_Mask_Names.txt
   or_male_volume:
     kind: map
     path: Maps/OR_Male_Volume.nii.gz
@@ -26,36 +34,72 @@ sources:
     path: Maps/OR_Female_Fat_fraction.nii.gz
     label: Odds ratio for T2D per 1 percentage point of fat fraction (female, synthetic)
   or_scale: {kind: colormap, path: Colour_maps/color_map4_from0.88_to1.12.txt}
+  female_measured: {kind: table, path: Organwise_Data/Measurements_Female.txt}
+  male_measured: {kind: table, path: Organwise_Data/Measurements_Male.txt}
+  female_t2d: {kind: table, path: Organwise_Data/T2D_Female.txt}
+  male_t2d: {kind: table, path: Organwise_Data/T2D_Male.txt}
 
 views:
   male_volume:
     type: viewer
     title: Male, volume OR
     image: male_ct
+    labels: male_organs
+    picker: true
+    picker_label: Organ
     map: or_male_volume
     colormap: or_scale
     window: [-160, 240]
+    contents:
+      - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
+      - {type: rows, source: male_t2d, columns: [T2D OR volume (M3), T2D p volume]}
+      - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
+      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
   female_volume:
     type: viewer
     title: Female, volume OR
     image: female_ct
+    labels: female_organs
+    picker: true
+    picker_label: Organ
     map: or_female_volume
     colormap: or_scale
     window: [-160, 240]
+    contents:
+      - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
+      - {type: rows, source: female_t2d, columns: [T2D OR volume (M3), T2D p volume]}
+      - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
+      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
   male_fat:
     type: viewer
     title: Male, fat fraction OR
     image: male_ct
+    labels: male_organs
+    picker: true
+    picker_label: Organ
     map: or_male_fat
     colormap: or_scale
     window: [-160, 240]
+    contents:
+      - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
+      - {type: rows, source: male_t2d, columns: [T2D OR mean fat fraction (M3), T2D p mean fat fraction]}
+      - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
+      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
   female_fat:
     type: viewer
     title: Female, fat fraction OR
     image: female_ct
+    labels: female_organs
+    picker: true
+    picker_label: Organ
     map: or_female_fat
     colormap: or_scale
     window: [-160, 240]
+    contents:
+      - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
+      - {type: rows, source: female_t2d, columns: [T2D OR mean fat fraction (M3), T2D p mean fat fraction]}
+      - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
+      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
 
 layout:
   - {columns: [male_volume, female_volume]}

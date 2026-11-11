@@ -153,6 +153,7 @@ examples/t2d_organ/Organwise_Data/
 examples/t2d_voxel/Volumes/
 examples/t2d_voxel/Maps/
 examples/t2d_voxel/Colour_maps/
+examples/t2d_voxel/Organwise_Data/
 
 #development files
 dev.py
