@@ -2,23 +2,27 @@
 
 from __future__ import annotations
 
+import difflib
 import functools
 import hashlib
 import json
 import os
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import streamlit as st
 from streamlit import config
 from streamlit.errors import StreamlitAPIException
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 _DIST = Path(__file__).parent / "viewer_dist"
 _BUCKET_SIZE = 256
+Orientation = Literal["axial", "coronal", "sagittal", "three-up"]
+# The orientation buttons the viewer can offer, in their default order.
+ORIENTATIONS: tuple[Orientation, ...] = ("axial", "coronal", "sagittal", "three-up")
 
 
 @functools.cache
@@ -64,6 +68,29 @@ def _label(value: int | str, labels: dict[int, str]) -> int:
     raise StreamlitAPIException(
         f"vz.viewer has no label named {value!r}.", error_id="viewer-unknown-label"
     )
+
+
+def orientation_problem(orientations: Sequence[str], start: str | None) -> str | None:
+    """Describe what is wrong with ``orientations`` and ``start``, or return ``None``."""
+    for name in orientations:
+        if name not in ORIENTATIONS:
+            near = difflib.get_close_matches(str(name), ORIENTATIONS, n=1)
+            hint = f"; did you mean {near[0]!r}?" if near else ""
+            return (
+                f"{name!r} is not an orientation; use one of "
+                f"{', '.join(ORIENTATIONS)}{hint}"
+            )
+    if not orientations:
+        return "orientations needs at least one orientation"
+    repeated = sorted({name for name in orientations if orientations.count(name) > 1})
+    if repeated:
+        return f"orientations lists {', '.join(repeated)} more than once"
+    if start is not None and start not in orientations:
+        return (
+            f"start {start!r} is not one of the orientations offered: "
+            f"{', '.join(orientations)}"
+        )
+    return None
 
 
 # What a hover popup may hold, and which keys each part accepts.
@@ -256,6 +283,8 @@ def viewer(
     details: dict[int, dict[str, Any]] | None = None,
     selected: int | str | None = None,
     window: tuple[float, float] | None = None,
+    orientations: Sequence[str] = ORIENTATIONS,
+    start: str | None = None,
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -311,6 +340,13 @@ def viewer(
     window : tuple of float, or None
         The initial display range (lower, upper), for example ``(-160, 240)`` for
         soft tissue on a CT. If this is ``None`` (default), the full range is used.
+    orientations : sequence of str
+        The orientation buttons offered, in this order: any of ``"axial"``,
+        ``"coronal"``, ``"sagittal"`` and ``"three-up"`` (coronal, axial and
+        sagittal side by side), each at most once. By default all four are offered.
+    start : str or None
+        The orientation shown first; it must be one of ``orientations``. If this is
+        ``None`` (default), the first of ``orientations`` is shown.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -339,6 +375,11 @@ def viewer(
             "repository root.",
             error_id="viewer-bundle-missing",
         )
+    problem = orientation_problem(list(orientations), start)
+    if problem:
+        raise StreamlitAPIException(
+            f"vz.viewer: {problem}", error_id="viewer-orientations-invalid"
+        )
     names = labels or {}
     chosen = None if selected is None else _label(selected, names)
     mount = st.components.v2.component(
@@ -352,6 +393,8 @@ def viewer(
             "labels": {str(number): name for number, name in names.items()},
             "window": list(window) if window else None,
             "selected": chosen,
+            "orientations": list(orientations),
+            "start": start or orientations[0],
             "hover": _hover_buckets(details),
         },
         height=height,

@@ -259,6 +259,64 @@ def test_viewer_without_details_sends_no_hover(
     assert mounted["data"]["hover"] is None
 
 
+def test_viewer_offers_every_orientation_and_opens_on_the_first_by_default(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Without orientations, all four buttons are sent and the first one opens."""
+    vz.viewer(volume, key="v")
+    assert mounted["data"]["orientations"] == [
+        "axial",
+        "coronal",
+        "sagittal",
+        "three-up",
+    ]
+    assert mounted["data"]["start"] == "axial"
+
+
+@pytest.mark.parametrize(
+    ("orientations", "start", "expected_start"),
+    [
+        (["coronal", "sagittal", "axial", "three-up"], "coronal", "coronal"),
+        (["three-up", "axial"], None, "three-up"),
+        (("sagittal",), "sagittal", "sagittal"),
+    ],
+)
+def test_viewer_sends_the_listed_orientations_and_start(
+    mounted: dict[str, Any],
+    volume: Path,
+    orientations: list[str],
+    start: str | None,
+    expected_start: str,
+) -> None:
+    """The buttons keep the order given; ``start`` defaults to the first of them."""
+    vz.viewer(volume, orientations=orientations, start=start, key="v")
+    assert mounted["data"]["orientations"] == list(orientations)
+    assert mounted["data"]["start"] == expected_start
+
+
+@pytest.mark.parametrize(
+    ("orientations", "start", "message"),
+    [
+        (["coronal", "saggital"], None, "'saggital' is not an orientation"),
+        (["coronal", "saggital"], None, "did you mean 'sagittal'?"),
+        ([], None, "needs at least one orientation"),
+        (["axial", "coronal", "axial"], None, "lists axial more than once"),
+        (["axial", "coronal"], "sagittal", "start 'sagittal' is not one of"),
+    ],
+)
+def test_viewer_rejects_bad_orientations(
+    mounted: dict[str, Any],
+    volume: Path,
+    orientations: list[str],
+    start: str | None,
+    message: str,
+) -> None:
+    """Each mistake in orientations or start raises an error that names it."""
+    with pytest.raises(StreamlitAPIException, match=message):
+        vz.viewer(volume, orientations=orientations, start=start, key="v")
+    assert not mounted
+
+
 @pytest.mark.parametrize("label", [0, -3, "5", 2.0, True])
 def test_viewer_rejects_hover_details_for_a_non_label(
     mounted: dict[str, Any], volume: Path, label: Any

@@ -11,12 +11,24 @@ export const VIEWS = [
 
 export type Mode = "ax" | "cor" | "sag" | "mpr"
 
-export const MODE_BUTTONS: { label: string; mode: Mode }[] = [
-  { label: "Axial", mode: "ax" },
-  { label: "Coronal", mode: "cor" },
-  { label: "Sagittal", mode: "sag" },
-  { label: "Cor-Ax-Sag", mode: "mpr" },
-]
+export type Orientation = "axial" | "coronal" | "sagittal" | "three-up"
+
+const MODE_BUTTONS: Record<Orientation, { label: string; mode: Mode }> = {
+  axial: { label: "Axial", mode: "ax" },
+  coronal: { label: "Coronal", mode: "cor" },
+  sagittal: { label: "Sagittal", mode: "sag" },
+  "three-up": { label: "Cor-Ax-Sag", mode: "mpr" },
+}
+
+const ALL: Orientation[] = ["axial", "coronal", "sagittal", "three-up"]
+
+// The buttons to draw, in the order Python passed (all four when it passed none).
+export const modeButtons = (orientations: Orientation[] | undefined) =>
+  (orientations ?? ALL).map((o) => MODE_BUTTONS[o])
+
+// The mode the viewer opens in: `start`, else the first button offered.
+export const startMode = (orientations: Orientation[] | undefined, start: Orientation | undefined): Mode =>
+  MODE_BUTTONS[start ?? (orientations ?? ALL)[0]].mode
 
 export const panelsHtml = () =>
   VIEWS.map(
@@ -33,13 +45,14 @@ export function createViews(
   grid: HTMLElement,
   viewportIds: string[],
   getEngine: () => RenderingEngine | undefined,
+  initialMode: Mode,
 ) {
   const panels = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-panel=${v.key}]`)!)
   const headers = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-label=${v.key}]`)!)
   const elements = VIEWS.map((v) => root.querySelector<HTMLDivElement>(`[data-vp=${v.key}]`)!)
   const sliders = VIEWS.map((v) => root.querySelector<HTMLInputElement>(`[data-slice=${v.key}]`)!)
   elements.forEach((el) => (el.oncontextmenu = (e) => e.preventDefault()))
-  let mode: Mode = "ax"
+  let mode: Mode = initialMode
 
   const viewport = (idx: number) => getEngine()?.getViewport(viewportIds[idx]) as Types.IVolumeViewport
 
