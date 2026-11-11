@@ -98,7 +98,7 @@ Without `layout:` the views are stacked top to bottom in the order written.
 | Hover shows only the name (default, work item C) | Dense CTs: know what you point at, click for details |
 | Join by label id | Matches the lab's files (`..._XX.jpg`, id columns) |
 | One module per `type` (views, blocks; Python and TypeScript) | People can work in parallel without touching the same files |
-| Streamlit code is not cut before release | Hidden from researchers is enough; delete in safe batches later |
+| Streamlit code is not cut before release | Hidden from researchers is enough (`vz` exports only the supported commands, listed in `lib/vizlish/__init__.py`); delete in safe batches later |
 
 ## Roadmap
 
