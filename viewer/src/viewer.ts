@@ -14,7 +14,7 @@ import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
 import { bindPointer } from "./pointer"
 import { createPopup } from "./popup"
 import type { Component, Live, ViewerData } from "./types"
-import { MODE_BUTTONS, VIEWS, createViews, panelsHtml } from "./views"
+import { VIEWS, createViews, modeButtons, panelsHtml, startMode } from "./views"
 
 let instance = 0
 
@@ -83,7 +83,13 @@ export default function (component: Component) {
   }
   const loader = createLoader(showStatus, () => disposed, ac.signal)
 
-  const views = createViews(root, q("grid"), viewportIds, () => engine)
+  const views = createViews(
+    root,
+    q("grid"),
+    viewportIds,
+    () => engine,
+    startMode(data.orientations, data.start),
+  )
   const labels = createLabels(segId, maskVolumeId, viewportIds)
   const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
   // Hover details are fetched per bucket on first hover; the popup redraws when one arrives.
@@ -176,8 +182,8 @@ export default function (component: Component) {
     info.textContent = "Hover a voxel. Wheel scrolls slices, left-drag windows, right-drag zooms."
   }
 
-  // Controls: Axial | Coronal | Sagittal | Cor-Ax-Sag
-  for (const { label, mode } of MODE_BUTTONS) {
+  // Controls: the orientations offered, e.g. Axial | Coronal | Sagittal | Cor-Ax-Sag
+  for (const { label, mode } of modeButtons(data.orientations)) {
     const b = document.createElement("button")
     b.textContent = label
     b.onclick = () => views.setMode(mode)
@@ -254,7 +260,9 @@ export default function (component: Component) {
     accepts: (next) =>
       next.base_url === data.base_url &&
       next.mask_url === data.mask_url &&
-      JSON.stringify(next.window) === JSON.stringify(data.window),
+      JSON.stringify(next.window) === JSON.stringify(data.window) &&
+      JSON.stringify(next.orientations) === JSON.stringify(data.orientations) &&
+      next.start === data.start,
     update: (next, t, s) => {
       cur = next
       trigger = t

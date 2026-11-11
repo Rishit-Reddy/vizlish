@@ -24,6 +24,8 @@ views:
     labels: organs
     picker: true
     picker_label: Organ
+    orientations: [coronal, sagittal, axial, three-up]
+    start: coronal
     contents:
       - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg", caption: Manhattan plot}
       - {type: image, path: "Organwise_Data/MendRand_Forest_plot_{id}.jpg", caption: Mendelian randomisation}

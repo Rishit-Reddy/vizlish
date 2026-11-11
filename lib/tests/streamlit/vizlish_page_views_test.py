@@ -117,6 +117,58 @@ def test_references_must_name_sources_of_the_right_kind(study: Path) -> None:
     assert "views.scan.contents[2].source: 'nope' is not a table source" in message
 
 
+def test_the_viewer_passes_the_orientations_and_start(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """The YAML orientations and start reach vz.viewer as written."""
+    study.write_text(
+        _STUDY.replace(
+            "    window: [0, 800]\n",
+            "    window: [0, 800]\n    orientations: [coronal, three-up]\n"
+            "    start: three-up\n",
+        )
+    )
+    app = _run(study)
+    assert not app.exception
+    (call,) = calls
+    assert call["orientations"] == ("coronal", "three-up")
+    assert call["start"] == "three-up"
+
+
+@pytest.mark.parametrize(
+    ("lines", "message"),
+    [
+        (
+            "orientations: [coronal, saggital]",
+            (
+                "views.scan.orientations[1]: 'saggital' is not allowed; use one of "
+                "'axial', 'coronal', 'sagittal', 'three-up'; did you mean 'sagittal'?"
+            ),
+        ),
+        ("orientations: []", "views.scan: orientations needs at least one"),
+        (
+            "orientations: [axial, axial]",
+            "views.scan: orientations lists axial more than once",
+        ),
+        (
+            "orientations: [axial, coronal]\n    start: sagittal",
+            (
+                "views.scan: start 'sagittal' is not one of the orientations "
+                "offered: axial, coronal"
+            ),
+        ),
+    ],
+)
+def test_bad_orientations_are_reported_at_load(
+    study: Path, lines: str, message: str
+) -> None:
+    """Each orientations mistake in study.yaml is named with its path."""
+    study.write_text(
+        _STUDY.replace("    window: [0, 800]\n", f"    window: [0, 800]\n    {lines}\n")
+    )
+    assert message in _problems(study)
+
+
 def test_the_picker_needs_label_names(study: Path) -> None:
     study.write_text(_STUDY.replace(", names: Data/names.txt", ""))
     assert (
@@ -163,6 +215,8 @@ def test_render_calls_the_viewer_with_files_names_and_popup_details(
     assert call["labels"] == {1: "Liver", 2: "Spleen"}
     assert call["window"] == (0.0, 800.0)
     assert call["height"] == 620
+    assert call["orientations"] == ("axial", "coronal", "sagittal", "three-up")
+    assert call["start"] is None
     assert call["selected"] is None
     details = call["details"]
     liver = details[1]
