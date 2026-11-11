@@ -19,7 +19,8 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 
 | Folder / file | What it does |
 |---|---|
-| `models.py` | `Spec`: `vizlish`, `page`, `sources`, `views` (view name to view) |
+| `models.py` | `Spec`: `vizlish`, `page`, `sources`, `views` (view name to view), `layout` |
+| `layout.py` | `layout:` rows: reads and checks the YAML shapes itself (not `build`), checks every view is placed once, places views with `st.columns` |
 | `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions |
 | `sources.py` | `kind: volume / labels / table`; paths stay inside the study folder |
 | `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables |
@@ -37,7 +38,19 @@ views:
 ```
 
 A view name matches `^[a-z][a-z0-9_]*$` (error at `views.<name>` otherwise). Views are
-drawn top to bottom in the order written. The widget key of a view is `vz_view_<name>`
+drawn top to bottom in the order written, unless `layout:` places them:
+
+```yaml
+layout:
+  - {columns: [scan, organ], widths: [2, 1]}   # a row with two columns
+  - [table]                                     # a one-column row is full width
+  - {columns: [[chart, notes], scan2]}          # a list in a cell stacks views
+```
+
+With `layout:` every view is placed exactly once; at most 4 columns a row; nothing deeper
+than row, column, stack. A new view needs nothing for layout: it is placed by name.
+
+The widget key of a view is `vz_view_<name>`
 (`view_key(name)`), so keys survive reordering. Errors use the name:
 `views.scan.contents[1].path: ...`.
 
@@ -82,26 +95,10 @@ Viewer side, only if the viewer can't draw it yet:
 - Only aggregates go in a study folder. Per-subject data never does.
 - Small modules, one test file per module. Run only the related tests.
 
-## Open work (four independent items, built on this foundation)
+## Open work (three independent items, built on this foundation)
 
 Each can be built and reviewed alone. C and D both add `vz.viewer` parameters: keep them in
 separate commits; otherwise they do not overlap.
-
-### A. Layout grid
-
-- **Goal:** put views side by side. Without `layout:` the views are stacked in order.
-- **YAML:** `layout:` is a list of rows. A row is a list of view names, or `{columns: [...], widths: [...]}`.
-  A cell may itself be a list: stacked views. Deepest nesting: row, column, stack.
-  ```yaml
-  layout:
-    - [scan]
-    - {columns: [[chart, table], notes], widths: [2, 1]}
-  ```
-- **Files:** `models.py` (a `layout` field), new `layout.py` (check and place), `render.py`; the loader stops refusing `layout`. Python only.
-- **Errors (each with its `layout[...]` path):** unknown view (did you mean), a view placed twice, a view defined
-  but not placed ("add it to layout or delete it"), more than 4 columns in a row, `widths` count not equal to
-  `columns`, nesting deeper than row, column, stack.
-- **Tests:** `vizlish_page_layout_test.py`: one per error, plus placement order and column widths in render.
 
 ### B. Contents panel
 

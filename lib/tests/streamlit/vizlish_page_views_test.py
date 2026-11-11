@@ -126,8 +126,8 @@ def test_the_picker_needs_label_names(study: Path) -> None:
 
 
 def test_planned_keys_are_still_refused(study: Path) -> None:
-    study.write_text(_STUDY + "layout: {}\n")
-    assert "layout: not supported yet" in _problems(study)
+    study.write_text(_STUDY + "signals: {}\n")
+    assert "signals: not supported yet" in _problems(study)
 
 
 @pytest.fixture

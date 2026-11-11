@@ -17,7 +17,7 @@ def _type_schema(tp: Any) -> dict[str, Any]:
     if members is not None:
         if len(members) == 1:
             return _type_schema(members[0])
-        return {"oneOf": [_model_schema(m) for m in members]}
+        return {"oneOf": [_type_schema(m) for m in members]}
     origin = get_origin(tp)
     if origin is Literal:
         values = list(get_args(tp))
@@ -61,8 +61,9 @@ def _model_schema(cls: Any) -> dict[str, Any]:
     }
     if required:
         obj["required"] = required
-    if getattr(cls, "shorthand", None):
-        return {"oneOf": [{"type": "string"}, obj]}
+    shorthand = getattr(cls, "shorthand", None)
+    if shorthand:
+        return {"oneOf": [_type_schema(hints[shorthand]), obj]}
     return obj
 
 

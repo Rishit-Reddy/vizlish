@@ -27,7 +27,12 @@ def key_table(model: reference.ModelDoc) -> str:
 
 def _notes(model: reference.ModelDoc) -> str:
     notes = []
-    if model.shorthand:
+    if model.shorthand and model.path.endswith("[]"):
+        notes.append(
+            f"A bare list stands for `{model.shorthand}`: "
+            f"`- [a, b]` means `- {{{model.shorthand}: [a, b]}}`."
+        )
+    elif model.shorthand:
         notes.append(
             f"A bare text value stands for `{model.shorthand}`: "
             f"`name: Text` means `name: {{{model.shorthand}: Text}}`."
