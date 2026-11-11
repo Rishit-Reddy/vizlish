@@ -345,6 +345,7 @@ def viewer(
     colormap: str | os.PathLike[str] | None = None,
     overlay_label: str | None = None,
     regions: str | os.PathLike[str] | None = None,
+    show_popup: bool = True,
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -396,8 +397,8 @@ def viewer(
         error, so a typo does not silently show nothing. The details are not sent
         with the page: the browser fetches them in small batches when the pointer
         first reaches a label, so tens of thousands of labels stay fast.
-        Segmentation mode only; over a heatmap, hovering shows the region's name
-        and the value.
+        Over a heatmap they are keyed by region: hovering shows the region's
+        name and the value, then that region's rows and blocks.
     selected : int, str or None
         A label number or name. If set, only that label stays visible and the view
         scrolls to it. Changing it does not reload the volumes. If this is
@@ -459,6 +460,10 @@ def viewer(
         value, and clicking a region selects it: only its outline is drawn and
         the view scrolls to it. ``labels`` names the regions. If this is ``None``
         (default), a heatmap has no regions. Heatmap mode only.
+    show_popup : bool
+        Whether hovering opens a popup next to the pointer. If this
+        is ``False``, no popup opens; the line under the viewer still shows the
+        voxel, label name and value. This is ``True`` by default.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -539,6 +544,7 @@ def viewer(
             "orientations": list(orientations),
             "start": start or orientations[0],
             "hover": _hover_buckets(details),
+            "show_popup": show_popup,
         },
         height=height,
         default={"selected": chosen},

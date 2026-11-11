@@ -91,6 +91,19 @@ Without `layout:` the views are stacked top to bottom in the order written. With
    source (a NIfTI of values, such as odds ratios) and `colormap:` a `kind: colormap`
    file. With `labels:` too, the labels are the map's regions: hovering shows the
    region and the value, and clicking one outlines it and shows its contents.
+5. **`hover:` sets the popup** on any viewer: `name` (the default) shows the name
+   (and the value over a map), `contents` adds the label's contents, and `none` shows
+   no popup. The contents always show under the viewer too, after a click or pick.
+   `hover_contents:` gives the popup its own blocks, so it can show less than the page:
+
+   ```yaml
+   hover: contents
+   hover_contents:                       # in the popup
+     - {type: rows, source: mvmr, columns: [p]}
+   contents:                             # on the page, after a click
+     - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg"}
+     - {type: rows, source: mvmr, columns: [MR, p]}
+   ```
 
 ## Data conventions
 
@@ -126,7 +139,7 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | Item | What works |
 |---|---|
 | A. Layout grid | `layout:` rows, columns, widths and stacks |
-| B. Contents panel (#29) | A viewer's contents show under it by default; `type: panel, of: scan` places them elsewhere; `hover: contents` puts them in the popup |
+| B. Contents panel (#29) | A viewer's contents show under it by default; `type: panel, of: scan` places them elsewhere; `hover: contents` also puts them in the popup |
 | D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
 | Coloured result maps (#32, part) | `kind: map` + `kind: colormap` sources, a viewer's `map:`, `opacity`, `legend`, value on hover, labels as the map's regions (`examples/t2d_voxel/`) |
 
@@ -135,7 +148,7 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | Item | Adds |
 |---|---|
 | Result maps, rest (#32) | A layer switch: several maps in one viewer |
-| C. Hover and click modes (#30) | `hover: none`, `click: popup \| panel \| none` (`hover: name \| contents` is built) |
+| C. Hover and click modes (#30) | `click: popup \| panel \| none` (`hover: none \| name \| contents` is built) |
 | Facets (#33) | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts (#34) | Forest and line (age curves) from a long table (study 2) |
 | Supervoxels (#35) | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |

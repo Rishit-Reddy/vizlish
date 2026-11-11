@@ -115,7 +115,9 @@ A viewer may have `labels` and a `map` together: the labels are then the map's r
 (`vz.viewer(regions=...)`, a third volume on the image's grid). Hovering shows the
 region's name with the value; picking or clicking a region selects it, outlines only that
 region (no fill, so the heatmap stays visible) and shows its `contents` on the page. With
-nothing selected no region is drawn. `hover: contents` is refused with a map. Tests are in
+nothing selected no region is drawn. Outside every named region the popup has no title,
+just the value. `hover: contents` adds a named region's `hover_contents` (or `contents`)
+after the value (`withDetails` in `viewer/src/popup.ts`). Tests are in
 `vizlish_page_views_test.py`. `examples/t2d_voxel/` and the `vizlish docs` Example use it.
 
 Not built: a layer switch (several maps in one viewer), issue #32.
@@ -130,10 +132,12 @@ not a viewer, or a viewer without `contents`. Tests: `vizlish_page_view_panel_te
 `examples/gwas/` puts the panel beside its viewer; `examples/t2d_organ/` puts one under
 each viewer.
 
-The standard is to show contents on the page, not in the popup: a viewer's `hover`
-defaults to `name` (only the label name on hover), and a viewer with `contents` and no
-panel view pointing at it draws them right under itself (`panel.draw`, hint text from
-`dropdown_label`). `hover: contents` opts back into the popup instead.
+Contents always show on the page: a viewer with `contents` and no panel view pointing at
+it draws them right under itself (`panel.draw`, hint text from `dropdown_label`),
+whatever `hover` is. `hover` only sets the popup: `name` (the default) shows the label
+name, `contents` also shows the contents in the popup, or `hover_contents` when given
+(for example fewer rows than the page), and `none` opens no popup, on label and map
+viewers (`vz.viewer(show_popup=False)`).
 
 Pictures are laid out by the layout: two side by side when the block's view has its
 layout row to itself (`ctx.row_width(name) == 1`), stacked when it shares the row, since
@@ -147,7 +151,7 @@ to `viewer/src/views.ts`; C adds its parameters next to them.
 ### C. Hover and click modes on the viewer (#30)
 
 - **Goal:** choose what hovering and clicking do.
-- **YAML:** `hover: none` (`name`, the default, and `contents` are built), `click: popup | panel | none`.
+- **YAML:** `click: popup | panel | none`. Built: `hover: none | name | contents` (default `name`).
 - **Files:** `views/viewer.py` (fields, checks, pass on), `lib/vizlish/_viewer.py` (new parameter), `viewer/src/popup.ts`.
 - **Errors:** `hover: contents` or `click: popup` without `contents`; `click: panel` with no panel view whose `of` is this view (needs B).
 - **Tests:** model and check tests, `vizlish_viewer_test.py` for the parameter, `popup.test.ts`.

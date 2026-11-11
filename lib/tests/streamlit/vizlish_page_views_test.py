@@ -477,7 +477,7 @@ def test_a_map_without_a_colour_map_uses_the_built_in_scale(
         (
             "    map: or_map\n",
             "    map: or_map\n    hover: contents\n",
-            "views.male.hover: over a map, hovering shows the region's name",
+            "views.male.hover: 'contents' needs `contents` or `hover_contents` to show",
         ),
         ("opacity: 0.6", "opacity: 1.5", "opacity is 1.5; use a number from 0 to 1"),
     ],
@@ -534,6 +534,77 @@ def test_labels_with_a_map_become_its_regions(
     assert call["regions"] == root / "Volumes" / "organs.nii.gz"
     assert call["labels"] == {1: "Liver", 2: "Spleen"}
     assert callable(call["on_click"])
+    assert call["show_popup"] is True
+
+
+def test_hover_contents_on_a_map_adds_the_regions_contents(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """`hover: contents` on a map viewer sends each region's contents to the popup."""
+    _map_with_regions(map_study)
+    text = map_study.read_text(encoding="utf-8").replace(
+        "    dropdown: true\n", "    dropdown: true\n    hover: contents\n"
+    )
+    map_study.write_text(text, encoding="utf-8")
+    app = _run(map_study)
+    assert not app.exception
+    (call,) = calls
+    assert call["details"][1] == {"name": "Liver", "rows": [["OR", "1.08"]]}
+    assert call["details"][2] == {"name": "Spleen"}
+
+
+def test_hover_contents_gives_the_popup_its_own_blocks(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """`hover_contents` is what the popup shows; `contents` is not sent to it."""
+    study.write_text(
+        _STUDY.replace(
+            "    contents:\n",
+            "    hover_contents:\n      - {type: rows, source: mvmr, columns: [p]}\n"
+            "    contents:\n",
+        ),
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert not app.exception
+    (call,) = calls
+    assert call["details"][1] == {"name": "Liver", "rows": [["p", "0.01"]]}
+
+
+def test_hover_contents_needs_hover_contents_mode(study: Path) -> None:
+    """`hover_contents` with another `hover` would never show, so it is an error."""
+    study.write_text(
+        _STUDY.replace("hover: contents", "hover: name").replace(
+            "    contents:\n",
+            "    hover_contents:\n      - {type: rows, source: mvmr, columns: [p]}\n"
+            "    contents:\n",
+        ),
+        encoding="utf-8",
+    )
+    assert "views.scan.hover_contents: only shown with `hover: contents`" in _problems(
+        study
+    )
+
+
+@pytest.mark.parametrize("fixture", ["study", "map_study"])
+def test_hover_none_opens_no_popup(
+    request: pytest.FixtureRequest, calls: list[dict[str, Any]], fixture: str
+) -> None:
+    """`hover: none` turns the hover popup off, on a label viewer and on a map viewer."""
+    file: Path = request.getfixturevalue(fixture)
+    if fixture == "map_study":
+        _map_with_regions(file)
+        text = file.read_text(encoding="utf-8").replace(
+            "    dropdown: true\n", "    dropdown: true\n    hover: none\n"
+        )
+    else:
+        text = _STUDY.replace("hover: contents", "hover: none")
+    file.write_text(text, encoding="utf-8")
+    app = _run(file)
+    assert not app.exception
+    (call,) = calls
+    assert call["show_popup"] is False
+    assert call.get("details") is None
 
 
 def test_picking_a_region_over_a_map_shows_its_contents(

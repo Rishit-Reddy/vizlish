@@ -21,6 +21,7 @@ export interface ViewerData {
   orientations?: Orientation[] // the orientation buttons offered, in order
   start?: Orientation // the orientation shown first
   hover?: HoverIndex | null // where to fetch what the hover popup shows, per label
+  show_popup?: boolean // false: hovering opens no popup; the readout line still updates
 }
 
 export interface Component {

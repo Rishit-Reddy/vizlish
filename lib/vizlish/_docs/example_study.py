@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import struct
+import zlib
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -32,16 +33,22 @@ sources:
 views:
   scan:
     type: viewer
+    hover: contents
+    hover_contents:
+    - {type: rows, source: results, columns: [p]}
     image: anatomy
     labels: organs
     dropdown: true
     dropdown_label: Organ
+
     contents:
       - {type: rows, source: results, columns: [volume_ml, p]}
       - {type: link, source: results, column: more, text: More about this organ}
+      - {type: image, path: "plot_{id}.png", caption: Manhattan plot (made-up)}
   odds:
     type: viewer
     title: Odds ratio per voxel
+    hover: name
     image: anatomy
     labels: organs
     map: odds_ratio
@@ -109,6 +116,43 @@ def _odds_ratio(labels: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return np.where(torso, odds, 0).astype(np.float32)
 
 
+def _write_png(path: Path, rgb: np.ndarray) -> None:
+    """Write an (height, width, 3) uint8 array as an 8-bit RGB PNG."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    height, width, _ = rgb.shape
+    rows = b"".join(b"\0" + rgb[y].tobytes() for y in range(height))  # filter: none
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _manhattan(rng: np.random.Generator, peak: float) -> np.ndarray:
+    """A made-up Manhattan-style plot: dots per chromosome, a peak, a dashed line."""
+    height, width, dot = 160, 480, 2
+    rgb = np.full((height, width, 3), 255, dtype=np.uint8)
+    colours = np.array([[31, 119, 180], [140, 160, 190]], dtype=np.uint8)
+    xs = rng.uniform(4, width - 4, 1500)
+    ys = rng.exponential(0.9, xs.size)  # -log10(p): mostly small
+    near = np.abs(xs - width * 0.6) < 12
+    ys[near] += rng.uniform(0, peak, near.sum())  # one associated locus
+    for x, y in zip(xs, ys, strict=True):
+        row = int(height - 6 - min(y, 9) / 9 * (height - 12))
+        col = int(x)
+        rgb[row - dot : row + dot, col - dot : col + dot] = colours[
+            int(x / width * 22) % 2
+        ]
+    line = int(height - 6 - 7.3 / 9 * (height - 12))  # genome-wide significance
+    rgb[line, ::6] = rgb[line, 1::6] = rgb[line, 2::6] = (200, 40, 40)
+    return rgb
+
+
 def write_example(folder: Path) -> Path:
     """Write the data files and ``study.yaml`` into ``folder``; return the yaml path."""
     rng = np.random.default_rng(0)
@@ -123,6 +167,9 @@ def write_example(folder: Path) -> Path:
     _write_nifti(folder / "scan.nii.gz", image)
     _write_nifti(folder / "organs.nii.gz", labels)
     _write_nifti(folder / "odds_ratio.nii.gz", _odds_ratio(labels, rng))
+    for label, *_rest, p in _ORGANS:
+        # A smaller p gives a taller peak, so each organ's plot looks different.
+        _write_png(folder / f"plot_{label}.png", _manhattan(rng, -np.log10(p) * 2.5))
     (folder / "odds_ratio_colours.txt").write_text(_COLOURS)
     (folder / "organ_names.txt").write_text(
         "id\tname\n" + "".join(f"{i}\t{n}\n" for i, n, *_ in _ORGANS)

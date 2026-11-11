@@ -395,6 +395,16 @@ def test_viewer_without_details_sends_no_hover(
     assert mounted["data"]["hover"] is None
 
 
+def test_viewer_shows_the_popup_unless_turned_off(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """`show_popup` is on by default and reaches the browser as given."""
+    vz.viewer(volume, key="v")
+    assert mounted["data"]["show_popup"] is True
+    vz.viewer(volume, show_popup=False, key="w")
+    assert mounted["data"]["show_popup"] is False
+
+
 def test_viewer_offers_every_orientation_and_opens_on_the_first_by_default(
     mounted: dict[str, Any], volume: Path
 ) -> None:

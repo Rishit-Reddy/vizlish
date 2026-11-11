@@ -9,12 +9,12 @@
 //   pointer.ts      hover and click on a viewport
 import { Enums, RenderingEngine, cache, setVolumesForViewports, utilities, type Types } from "@cornerstonejs/core"
 import { ToolGroupManager } from "@cornerstonejs/tools"
-import { clickedSelection, passedSelection, visibleHoverLabel } from "./helpers"
+import { clickedSelection, passedSelection } from "./helpers"
 import { createLoader, createToolGroup, initOnce } from "./cornerstone"
 import { createHeatmap, formatValue, type HeatmapOptions } from "./heatmap"
 import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
 import { bindPointer } from "./pointer"
-import { createPopup } from "./popup"
+import { createPopup, withDetails } from "./popup"
 import type { Component, Live, ViewerData } from "./types"
 import { VIEWS, createViews, modeButtons, panelsHtml, startMode } from "./views"
 
@@ -113,9 +113,16 @@ export default function (component: Component) {
   const labels = createLabels(segId, isHeatmap ? regionVolumeId : maskVolumeId, viewportIds)
   const heatmap = createHeatmap(id, maskVolumeId, viewportIds, views.viewport, () => engine?.render())
   const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
-  // Hover details are fetched per bucket on first hover; the popup redraws when one arrives.
-  const lookupHover = hoverCache(fetchHoverBucket, () => !disposed && popup.refresh())
+  // Hover details are fetched per bucket on first hover; the popup redraws when one
+  // arrives. A map's popup is rebuilt by its last pointer move (`rehover`).
+  let rehover: (() => void) | undefined
+  const lookupHover = hoverCache(fetchHoverBucket, () => {
+    if (disposed) return
+    popup.refresh()
+    rehover?.()
+  })
   const popup = createPopup(q("stage"), q("pop"), (label) => lookupHover(cur.hover, label), labelName, ac.signal)
+  const popupOn = () => cur.show_popup !== false
 
   const describe = (idx: number, e: MouseEvent) => {
     const p = views.canvasPoint(idx, e)
@@ -270,17 +277,31 @@ export default function (component: Component) {
                 (region === undefined ? "" : ` | ${region} (${d.label})`) +
                 (value === undefined ? "" : ` | ${heatmap.label()} ${formatValue(value)}`)
               : "outside volume"
-            popup.showHover(e, heatmap.regionHover(region, value))
+            // The popup titles only named regions; elsewhere it shows just the value.
+            // A named region's details, if any, follow the value.
+            const named = d?.label ? cur.labels?.[String(d.label)] : undefined
+            const drawMap = () => {
+              const base = heatmap.regionHover(named, value)
+              const found = named && d?.label ? lookupHover(cur.hover, d.label) : { state: "none" as const }
+              popup.showHover(e, popupOn() ? withDetails(base, found) : undefined)
+            }
+            rehover = drawMap
+            drawMap()
             return
           }
-          const label = visibleHoverLabel(d?.label, selection)
+          // Every label is named on hover, also while another one is selected.
+          const label = d?.label
           info.textContent = d
             ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
               (label === undefined ? "" : ` | ${labelName(label)} (${label})`)
             : "outside volume"
-          popup.show(e, d?.label, selection)
+          if (popupOn()) popup.show(e, label)
+          else popup.hide()
         },
-        leave: popup.leave,
+        leave: () => {
+          rehover = undefined
+          popup.leave()
+        },
         click: (e) => {
           const d = describe(idx, e)
           if (!d) return
@@ -289,7 +310,6 @@ export default function (component: Component) {
           if (labelUrl(cur)) {
             selection = clickedSelection(d.label)
             applySelection()
-            if (!isHeatmap) popup.click(e, d.label)
             setState("selected", selection)
           }
           const click: Record<string, unknown> = { ijk: d.ijk, value: d.value, label: d.label ?? null }

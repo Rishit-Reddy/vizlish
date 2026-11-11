@@ -175,8 +175,8 @@ describe("valueLabel and valueHover", () => {
 
   it("puts the label as the popup's name and the formatted value in a row", () => {
     expect(valueHover(1.0347812, { label: "Odds ratio" })).toEqual({
-      name: "Odds ratio",
-      rows: [["Value", "1.035"]],
+      name: "",
+      rows: [["Odds ratio", "1.035"]],
     })
   })
 })
@@ -190,7 +190,7 @@ describe("regionValueHover", () => {
 
   it("shows just the region where there is no value, and just the value outside regions", () => {
     expect(regionValueHover("Liver", undefined, opts)).toEqual({ name: "Liver" })
-    expect(regionValueHover(undefined, 0.9, opts)).toEqual({ name: "Odds ratio", rows: [["Value", "0.9"]] })
+    expect(regionValueHover(undefined, 0.9, opts)).toEqual({ name: "", rows: [["Odds ratio", "0.9"]] })
   })
 
   it("shows nothing outside every region and every value", () => {

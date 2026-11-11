@@ -1,4 +1,4 @@
-import { escapeHtml, visibleHoverLabel } from "./helpers"
+import { escapeHtml } from "./helpers"
 import { renderBlock, type Block } from "./blocks"
 import type { HoverLookup } from "./labels"
 
@@ -15,8 +15,10 @@ export function popupHtml(hover: Hover): string {
   const rows = (hover.rows ?? [])
     .map(([k, v]) => `<tr><td style="color:#aaa;padding-right:10px">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`)
     .join("")
+  // An empty name draws no title, e.g. a map value outside every named region.
+  const title = hover.name ? `<div style="font-weight:500;font-size:13px">${escapeHtml(hover.name)}</div>` : ""
   return (
-    `<div style="font-weight:500;font-size:13px">${escapeHtml(hover.name)}</div>` +
+    title +
     `<table style="border-collapse:collapse">${rows}</table>` +
     (hover.blocks ?? []).map(renderBlock).join("")
   )
@@ -45,17 +47,27 @@ export function popupContent(found: HoverLookup, name: string): Hover | undefine
   return undefined
 }
 
-// The pinned label after a click on `clicked` (undefined: no overlay under the
-// pointer): the background or the pinned label itself unpins, another label pins.
-export function pinAfterClick(pinned: number | null, clicked: number | undefined): number | null {
-  return clicked && clicked !== pinned ? clicked : null
+// What hovering a label shows: its details as in `popupContent`, or just its name
+// when it has none (a viewer with `hover: name`).
+export function hoverContent(found: HoverLookup, name: string): Hover {
+  return popupContent(found, name) ?? { name }
 }
 
-const CLOSE = `<button type="button" data-close aria-label="Close" style="position:absolute;top:2px;right:4px;border:0;background:none;color:#ccc;font-size:16px;line-height:1;cursor:pointer">\u00d7</button>`
+// A map's hover popup (`base`: region name and value) with that region's details
+// after it: their rows, then their blocks, or a note while they load. Without
+// details, or where the map shows nothing, it stays as it was.
+export function withDetails(base: Hover | undefined, found: HoverLookup): Hover | undefined {
+  const extra = base && popupContent(found, base.name)
+  if (!base || !extra) return base
+  return {
+    name: base.name,
+    rows: [...(base.rows ?? []), ...(extra.rows ?? [])],
+    blocks: [...(base.blocks ?? []), ...(extra.blocks ?? [])],
+  }
+}
 
-// The popup box inside `stage`. It follows the pointer until a click pins it
-// to a label: then it stays put, takes pointer events (links and images work),
-// and ignores hovering until closed (x button, Escape, background or same-label click).
+// The hover popup inside `stage`: it follows the pointer and never takes pointer
+// events, so a click goes through to the viewer (which only selects the label).
 // `lookup` says what is known about a label's details; they may still be loading,
 // so `refresh` redraws the popup once they arrive.
 export function createPopup(
@@ -65,11 +77,7 @@ export function createPopup(
   labelName: (label: number) => string,
   signal: AbortSignal,
 ) {
-  let pinned: number | null = null
-  let pinnedAt: MouseEvent | undefined // where the pinned popup was opened
-  let hovered: { e: MouseEvent; label: number | undefined; selection: number | null } | undefined
-
-  const content = (label: number) => popupContent(lookup(label), labelName(label))
+  let hovered: { e: MouseEvent; label: number | undefined } | undefined
 
   const place = (e: MouseEvent) => {
     const box = stage.getBoundingClientRect()
@@ -78,31 +86,28 @@ export function createPopup(
     pop.style.top = `${y}px`
   }
 
-  const draw = (e: MouseEvent, hover: Hover, pin: boolean) => {
-    pop.innerHTML = popupHtml(hover) + (pin ? CLOSE : "")
+  const draw = (e: MouseEvent, hover: Hover) => {
+    pop.innerHTML = popupHtml(hover)
     pop.style.maxWidth = `min(${popupMaxWidth(hover)}px, 90vw)`
-    pop.style.pointerEvents = pin ? "auto" : "none"
+    pop.style.pointerEvents = "none"
     pop.style.display = "block"
     place(e)
   }
 
-  // Hides and unpins; used when the selection changes from elsewhere.
+  // Hides the popup; also used when the selection changes from elsewhere.
   const hide = () => {
-    pinned = null
     hovered = undefined
     pop.style.display = "none"
   }
-  pop.addEventListener("click", (e) => (e.target as Element).closest("[data-close]") && hide(), { signal })
   document.addEventListener("keydown", (e) => e.key === "Escape" && hide(), { signal })
 
-  // Hover popup for the label under the cursor (only while that label is visible).
-  const show = (e: MouseEvent, label: number | undefined, selection: number | null) => {
-    if (pinned !== null) return
-    const visible = visibleHoverLabel(label, selection)
-    const hover = visible ? content(visible) : undefined
+  // Hover popup for the label under the cursor, also while another label is selected
+  // (and the others are hidden); nothing over the background.
+  const show = (e: MouseEvent, label: number | undefined) => {
+    const hover = label ? hoverContent(lookup(label), labelName(label)) : undefined
     if (!hover) return hide()
-    hovered = { e, label, selection }
-    draw(e, hover, false)
+    hovered = { e, label }
+    draw(e, hover)
   }
 
   return {
@@ -112,26 +117,13 @@ export function createPopup(
     showHover(e: MouseEvent, hover: Hover | undefined) {
       if (!hover) return hide()
       hovered = undefined
-      draw(e, hover, false)
+      draw(e, hover)
     },
-    // Pointer left the viewport: a pinned popup stays.
-    leave: () => pinned === null && hide(),
-    // A click on `label`: pin its popup at the click, or unpin (see pinAfterClick).
-    click(e: MouseEvent, label: number | undefined) {
-      const next = pinAfterClick(pinned, label)
-      const hover = next ? content(next) : undefined
-      if (next && hover) {
-        pinned = next
-        pinnedAt = e
-        draw(e, hover, true)
-      } else hide()
-    },
+    // Pointer left the viewport.
+    leave: hide,
     // Details arrived (or failed): redraw what the popup shows now.
     refresh() {
-      if (pinned !== null && pinnedAt) {
-        const hover = content(pinned)
-        if (hover) draw(pinnedAt, hover, true)
-      } else if (hovered) show(hovered.e, hovered.label, hovered.selection)
+      if (hovered) show(hovered.e, hovered.label)
     },
   }
 }
