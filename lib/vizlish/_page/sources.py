@@ -9,10 +9,10 @@ from typing import Literal
 
 @dataclasses.dataclass(frozen=True)
 class VolumeSource:
-    """A NIfTI volume (``.nii`` or ``.nii.gz``)."""
+    """A NIfTI (``.nii`` or ``.nii.gz``) or NRRD (``.nrrd``) volume."""
 
     kind: Literal["volume"]  # selects this source kind
-    path: str  # the file, relative to the study folder
+    path: str  # the volume (.nii, .nii.gz or .nrrd), relative to the study folder
 
 
 @dataclasses.dataclass(frozen=True)
@@ -20,7 +20,7 @@ class LabelsSource:
     """A label volume; ``names`` is a table with columns ``id`` and ``name``."""
 
     kind: Literal["labels"]  # selects this source kind
-    path: str  # the label volume, relative to the study folder
+    path: str  # the label volume (NIfTI or NRRD), relative to the study folder
     names: str | None = (
         None  # a table with columns `id` and `name`, relative to the study folder
     )

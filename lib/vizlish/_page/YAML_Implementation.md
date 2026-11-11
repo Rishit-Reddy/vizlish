@@ -34,7 +34,7 @@ page:                       # 1. about the page: title, summary, credits
   title: Organ volume GWAS
 
 sources:                    # 2. the study's files, each given a name and a kind
-  anatomy: {kind: volume, path: Volumes/Template1_MRI_Water.nii.gz}
+  anatomy: {kind: volume, path: Volumes/Template1_MRI_Water.nrrd}
   organs:  {kind: labels, path: Volumes/Template1_MRI_Organ_Mask.nii.gz,
             names: Organwise_Data/Organ_Mask_Names.txt}
   mvmr:    {kind: table, path: Organwise_Data/MVMR_T2D.txt, key: id}
@@ -82,7 +82,10 @@ Without `layout:` the views are stacked top to bottom in the order written.
   `examples/gwas/` mirrors it with made-up data.
 - Paths are relative to `study.yaml` and must stay inside the study folder.
 - Text tables: header row, tab-separated (comma and semicolon also detected).
-- Scans are NIfTI (`.nii.gz`). The lab's NRRD templates must be converted until NRRD support lands.
+- Scans are NIfTI (`.nii`, `.nii.gz`) or NRRD (`.nrrd`). The server converts an NRRD to NIfTI the first
+  time it is shown and keeps the copy until the file changes. Its space directions and origin are kept, so an
+  NRRD template overlays a NIfTI mask of the same scan. Supported: one 3D volume with its data in the same
+  file, raw, gzip or bzip2 encoded.
 - **Only aggregate results go in a study folder.** Per-subject scans or tables never do.
   (The real CT demo, `examples/gwas/use_real_ct.py`, writes to git-ignored `examples/data/`.)
 
@@ -109,6 +112,7 @@ Built (A. layout grid, `layout:`): rows, columns, widths and stacks. Next, built
 | B. Contents panel | `type: panel, of: scan`, the clicked organ's contents beside or under the viewer |
 | C. Hover and click modes | `hover: name \| contents \| none`, `click: popup \| panel \| none` |
 | D. Orientations (built) | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
+| NRRD volumes (built) | `kind: volume` or `labels` with a `.nrrd` path, converted to NIfTI on the server |
 | Coloured result maps | Scalar maps with a colour map, layer switch, legend (study 1 and 3) |
 | Facets | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts | Forest and line (age curves) from a long table (study 2) |

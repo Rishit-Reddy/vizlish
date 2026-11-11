@@ -23,6 +23,7 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 | `layout.py` | `layout:` rows: reads and checks the YAML shapes itself (not `build`), checks every view is placed once, places views with `st.columns` |
 | `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions |
 | `sources.py` | `kind: volume / labels / table`; paths stay inside the study folder |
+| `../_nrrd.py` | reads `.nrrd` volumes and writes the NIfTI copy `vz.viewer` serves (LPS turned into RAS, cached per server process) |
 | `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables |
 | `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.selected(view_name)`, `ctx.views`; also `view_key(name)`, `selection_key(name)` |
 | `views/` | one module per `type:` of view, listed in `views/__init__.py` |
@@ -124,7 +125,6 @@ Each can be built and reviewed alone. D (orientations) is built: a viewer's `ori
 - Forest and line charts from a long table.
 - Supervoxels: one popup with every map's beta/p. Popup details already load per label on hover,
   so 20k labels stay quick (`examples/support/supervoxel_stress`).
-- NRRD anatomy (the lab's templates are .nrrd; convert to .nii.gz until then).
 
 The lab's own folder layout (their Nov 2026 data-structure slide) is the convention;
 `examples/gwas/` mirrors it with made-up data. Data formats of the names, links and
