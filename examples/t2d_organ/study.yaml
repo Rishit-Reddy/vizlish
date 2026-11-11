@@ -29,8 +29,8 @@ views:
     image: male_ct
     labels: male_organs
     window: [-160, 240]
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     contents:
       - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
       - type: rows
@@ -44,8 +44,8 @@ views:
     image: female_ct
     labels: female_organs
     window: [-160, 240]
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     contents:
       - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
       - type: rows

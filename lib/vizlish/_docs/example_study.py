@@ -34,8 +34,8 @@ views:
     type: viewer
     image: anatomy
     labels: organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     contents:
       - {type: rows, source: results, columns: [volume_ml, p]}
       - {type: link, source: results, column: more, text: More about this organ}
@@ -46,7 +46,6 @@ views:
     labels: organs
     map: odds_ratio
     colormap: or_colours
-    height: 450
 """
 
 _ORGANS = (  # id, name, centre (x, y, z) and radii in voxels, volume in ml, p
@@ -131,7 +130,7 @@ def write_example(folder: Path) -> Path:
     (folder / "results.txt").write_text(
         "id\tname\tvolume_ml\tp\tmore\n"
         + "".join(
-            f"{i}\t{n}\t{ml}\t{p}\thttps://example.org\n"
+            f"{i}\t{n}\t{ml}\t{p}\thttps://en.wikipedia.org/wiki/{n}\n"
             for i, n, _c, _r, ml, p in _ORGANS
         )
     )

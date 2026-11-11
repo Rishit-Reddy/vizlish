@@ -57,8 +57,8 @@ The widget key of a view is `vz_view_<name>`
 
 ## Selection: how one view reads another
 
-A viewer records the label selected in it, by picker or by click (with or without
-`picker: true`), in `st.session_state[selection_key(name)]`. `ctx.selected(view_name)`
+A viewer records the label selected in it, by dropdown or by click (with or without
+`dropdown: true`), in `st.session_state[selection_key(name)]`. `ctx.selected(view_name)`
 returns that label id, or `None`. A view's `render` gets its own name as the third
 argument: `render(view, ctx, name)`.
 
@@ -123,7 +123,7 @@ Not built: a layer switch (several maps in one viewer), issue #32.
 ## Contents panel (built)
 
 `{type: panel, of: scan, empty: "Click an organ"}` draws the contents of the label selected
-in the viewer `scan` (picker or click) on the page: its name, then each block's
+in the viewer `scan` (dropdown or click) on the page: its name, then each block's
 `to_streamlit(block, label_id, ctx)` (`rows` as a table, `image` as a picture, `link` as a
 button). `empty` is shown with nothing selected. Errors: `of` is not a view (did you mean),
 not a viewer, or a viewer without `contents`. Tests: `vizlish_page_view_panel_test.py`.
@@ -133,7 +133,7 @@ each viewer.
 The standard is to show contents on the page, not in the popup: a viewer's `hover`
 defaults to `name` (only the label name on hover), and a viewer with `contents` and no
 panel view pointing at it draws them right under itself (`panel.draw`, hint text from
-`picker_label`). `hover: contents` opts back into the popup instead.
+`dropdown_label`). `hover: contents` opts back into the popup instead.
 
 Pictures are laid out by the layout: two side by side when the block's view has its
 layout row to itself (`ctx.row_width(name) == 1`), stacked when it shares the row, since

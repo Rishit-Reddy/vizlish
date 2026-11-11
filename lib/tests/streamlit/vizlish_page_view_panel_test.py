@@ -28,7 +28,7 @@ views:
     type: viewer
     image: anatomy
     labels: organs
-    picker: true
+    dropdown: true
     contents:
       - {type: rows, source: mvmr, columns: [MR, p]}
       - {type: image, path: "Data/plot_{id}.png", caption: Manhattan}
@@ -191,7 +191,7 @@ def test_hover_contents_puts_them_in_the_popup_instead(
 ) -> None:
     """`hover: contents` sends the contents to the popup and draws no block."""
     text = _STUDY.replace(_PANEL_VIEW, "").replace(
-        "    picker: true\n", "    picker: true\n    hover: contents\n"
+        "    dropdown: true\n", "    dropdown: true\n    hover: contents\n"
     )
     study.write_text(text, encoding="utf-8")
     app = _run(study, picked="Liver")

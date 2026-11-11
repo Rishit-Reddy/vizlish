@@ -41,7 +41,7 @@ def test_mistakes_show_real_errors(tmp_path):
     assert len(found) == 5
     assert "veiwer" in found[0].error
     assert "not a volume source" in found[1].error
-    assert "pickr: unknown key" in found[2].error
+    assert "dropdwn: unknown key" in found[2].error
     assert "inside the study folder" in found[3].error
     assert "views.odds.map: 'anatomy' is not a map source" in found[4].error
 

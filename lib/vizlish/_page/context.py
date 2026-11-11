@@ -67,7 +67,7 @@ class Context:
             raise StreamlitAPIException(str(exc), error_id="page-path-invalid") from exc
 
     def selected(self, view_name: str) -> int | None:
-        """The label id selected in the viewer ``view_name`` (picker or click), or ``None``."""
+        """The label id selected in the viewer ``view_name`` (dropdown or click), or ``None``."""
         return st.session_state.get(selection_key(view_name))
 
     def _source(self, name: str, kind: type[_S]) -> _S:

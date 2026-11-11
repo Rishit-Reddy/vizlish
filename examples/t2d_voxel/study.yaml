@@ -45,8 +45,8 @@ views:
     title: Male, volume OR
     image: male_ct
     labels: male_organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     map: or_male_volume
     colormap: or_scale
     window: [-160, 240]
@@ -60,8 +60,8 @@ views:
     title: Female, volume OR
     image: female_ct
     labels: female_organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     map: or_female_volume
     colormap: or_scale
     window: [-160, 240]
@@ -75,8 +75,8 @@ views:
     title: Male, fat fraction OR
     image: male_ct
     labels: male_organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     map: or_male_fat
     colormap: or_scale
     window: [-160, 240]
@@ -90,8 +90,8 @@ views:
     title: Female, fat fraction OR
     image: female_ct
     labels: female_organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     map: or_female_fat
     colormap: or_scale
     window: [-160, 240]

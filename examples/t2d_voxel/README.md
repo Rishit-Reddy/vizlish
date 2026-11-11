@@ -3,7 +3,7 @@
 The voxel page of `../T2D_voxel.py`, described only by `study.yaml`: four CTs in a
 2×2 grid (male and female, volume and fat-fraction odds ratios), each with a
 synthetic odds-ratio map drawn as a heatmap. Every viewer has an opacity slider,
-a colour bar from the colour map file and an organ picker. Hovering shows the organ
+a colour bar from the colour map file and an organ dropdown. Hovering shows the organ
 under the pointer with its odds ratio; picking or clicking an organ outlines it,
 jumps to it and shows under that scan the organ's measurements, its synthetic T2D
 odds ratio for that measure, a forest plot and a Manhattan plot, as on the organ page.
@@ -48,8 +48,8 @@ views:
     image: male_ct
     map: or_male_volume
     labels: male_organs       # optional: the organs under the heatmap
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     colormap: or_scale        # leave out for the built-in blue-white-red scale
     opacity: 0.8              # starting opacity; the slider changes it
 layout:
@@ -71,4 +71,4 @@ are written by `examples/support/t2d_organ_data.py`, shared with the organ page.
 |---|---|
 | A select box to switch colour map while viewing | One colour map per view, chosen in `study.yaml` |
 | One shared colour bar under the title | Each viewer draws its own (`legend: false` turns it off) |
-| T2D results panel with an organ picker | An organ picker per viewer, with the organ's tables and plots under its scan |
+| T2D results panel with an organ dropdown | An organ dropdown per viewer, with the organ's tables and plots under its scan |

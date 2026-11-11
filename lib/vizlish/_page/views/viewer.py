@@ -1,9 +1,9 @@
-"""View: the volume viewer, with labels (picker, contents per label), a result map, or both."""
+"""View: the volume viewer, with labels (dropdown, contents per label), a result map, or both."""
 
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import streamlit as st
 from vizlish import _viewer
@@ -24,16 +24,16 @@ if TYPE_CHECKING:
 _PLACEHOLDER = "Pick one"
 
 
-def _empty_text(picker_label: str) -> str:
+def _empty_text(dropdown_label: str) -> str:
     """The hint under a viewer with nothing selected, e.g. "Pick or click an organ ..."."""
-    thing = picker_label.lower()
+    thing = dropdown_label.lower()
     article = "an" if thing[:1] in "aeiou" else "a"
     return f"Pick or click {article} {thing} to see its details."
 
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    """A 3D volume viewer with labels (a picker, contents per label), a result map, or both."""
+    """A 3D volume viewer with labels (a dropdown, contents per label), a result map, or both."""
 
     type: Literal["viewer"]  # selects this view type
     image: str  # a volume source
@@ -47,8 +47,8 @@ class Model:
     )
     opacity: float = 1.0  # the map's starting opacity, 0 to 1; a slider changes it
     legend: bool = True  # whether to draw the map's colour bar under the viewer
-    picker: bool = False  # a selectbox of label names, in step with the viewer
-    picker_label: str = "Region"  # the selectbox title, e.g. "Organ"
+    dropdown: bool = False  # a dropdown of label names, in step with the viewer
+    dropdown_label: str = "Region"  # the dropdown's title, e.g. "Organ"
     hover: Literal["name", "contents"] = (
         "name"  # what hovering a label shows: its name, or also its contents in a popup
     )
@@ -63,6 +63,12 @@ class Model:
     )
     height: int = 620  # the viewer's height in pixels
     contents: tuple[Block, ...] = ()  # what to show for the selected label, in order
+
+    # The first study.yaml files called the dropdown a picker; those still load.
+    aliases: ClassVar[dict[str, str]] = {
+        "picker": "dropdown",
+        "picker_label": "dropdown_label",
+    }
 
     def __post_init__(self) -> None:
         if self.window is not None and len(self.window) != 2:
@@ -80,10 +86,12 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
     labels = ctx.sources.get(view.labels) if view.labels else None
     if view.labels and not isinstance(labels, LabelsSource):
         errors.append(f"{path}.labels: {view.labels!r} is not a labels source")
-    elif (view.picker or view.contents) and not (
+    elif (view.dropdown or view.contents) and not (
         isinstance(labels, LabelsSource) and labels.names
     ):
-        errors.append(f"{path}: picker and contents need `labels` with a `names` table")
+        errors.append(
+            f"{path}: dropdown and contents need `labels` with a `names` table"
+        )
     for i, block in enumerate(view.contents):
         BLOCKS[block.type].check(block, ctx, f"{path}.contents[{i}]", errors)
     _check_map(view, ctx, path, errors)
@@ -128,9 +136,9 @@ def _details(view: Model, names: dict[int, str], ctx: Context) -> dict[int, Any]
 
 
 def render(view: Model, ctx: Context, name: str) -> None:
-    """Draw the viewer, preceded by the picker when asked for.
+    """Draw the viewer, preceded by the dropdown when asked for.
 
-    Whenever the selection changes (picker or click) its label id is stored under
+    Whenever the selection changes (dropdown or click) its label id is stored under
     ``selection_key(name)``, which is what ``ctx.selected(name)`` reads. The
     selected label's ``contents`` are drawn under the viewer, unless a ``panel``
     view shows them elsewhere or ``hover: contents`` puts them in the popup.
@@ -149,18 +157,18 @@ def render(view: Model, ctx: Context, name: str) -> None:
         label = click.get("label") if click else None
         label = label if label in names else None  # the background selects nothing
         st.session_state[chosen] = label
-        if view.picker:
+        if view.dropdown:
             st.session_state[pick] = names.get(label) if label is not None else None
 
     if view.title:
         st.subheader(view.title)
-    if view.picker:
+    if view.dropdown:
 
         def on_pick() -> None:
             st.session_state[chosen] = by_name.get(st.session_state[pick])
 
         picked = st.selectbox(
-            view.picker_label,
+            view.dropdown_label,
             list(by_name),
             index=None,
             placeholder=_PLACEHOLDER,
@@ -210,5 +218,5 @@ def render(view: Model, ctx: Context, name: str) -> None:
     on_page = view.hover == "name" or view.map
     if view.contents and on_page and not panel.has_panel(ctx, name):
         panel.draw(
-            ctx, name, _empty_text(view.picker_label), panel.plots_per_row(ctx, name)
+            ctx, name, _empty_text(view.dropdown_label), panel.plots_per_row(ctx, name)
         )

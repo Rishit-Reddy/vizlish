@@ -22,8 +22,8 @@ views:
     type: viewer
     image: anatomy
     labels: organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     orientations: [coronal, sagittal, axial, three-up]
     start: coronal
     contents:

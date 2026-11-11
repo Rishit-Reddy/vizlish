@@ -46,8 +46,8 @@ views:                      # 3. what is shown, by name
     type: viewer
     image: anatomy
     labels: organs
-    picker: true
-    picker_label: Organ
+    dropdown: true
+    dropdown_label: Organ
     orientations: [axial, coronal]
     contents:               # what we know about each organ
       - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg"}
