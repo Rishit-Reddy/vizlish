@@ -4,9 +4,11 @@ This module knows nothing about pages: it works on any frozen dataclass whose
 fields are text, numbers, booleans, ``Literal`` choices, tuples, ``dict[str, X]``,
 ``X | None`` or other such dataclasses. A union of dataclasses is a tagged union:
 each member has a ``type`` (or ``kind``) field typed ``Literal["name"]`` and that
-key picks the member. It reports every problem at once, each with the path to the key
-("page.title.txt: unknown key; did you mean 'text'?"), so a researcher can fix a
-file without reading a traceback.
+key picks the member. A union without dataclasses, such as ``str | tuple[str, ...]``
+or ``tuple[X, ...] | dict[str, Y]``, is picked by the YAML value: text, a list or a
+mapping. It reports every problem at once,
+each with the path to the key ("page.title.txt: unknown key; did you mean 'text'?"),
+so a researcher can fix a file without reading a traceback.
 """
 
 from __future__ import annotations
@@ -92,18 +94,23 @@ def _not_allowed(path: str, value: Any, options: tuple[Any, ...]) -> str:
     return f"{path}: {value!r} is not allowed; use one of {listed}{hint}"
 
 
+# The YAML value each member of a model-free union is written as, and how an
+# error names it: text, a list (a tuple) or a mapping (a dict).
+_SHAPES: dict[Any, tuple[type, str]] = {
+    str: (str, "text"),
+    tuple: (list, "a list"),
+    dict: (dict, "a mapping"),
+}
+
+
 def _build_plain(members: list[Any], value: Any, path: str, errors: list[str]) -> Any:
     """A union without models, such as text or a list of text: the value's shape picks."""
     for member in members:
-        is_list = get_origin(member) is tuple
-        if (is_list and isinstance(value, list)) or (
-            member is str and isinstance(value, str)
-        ):
+        written_as, _ = _SHAPES[get_origin(member) or member]
+        if isinstance(value, written_as):
             return build(member, value, path, errors)
-    shapes = " or ".join(
-        "a list" if get_origin(m) is tuple else "text" for m in members
-    )
-    errors.append(f"{path}: expected {shapes}, got {value!r}")
+    expected = " or ".join(_SHAPES[get_origin(m) or m][1] for m in members)
+    errors.append(f"{path}: expected {expected}, got {value!r}")
     return None
 
 
