@@ -1,4 +1,4 @@
-"""``vz.viewer``: a Cornerstone3D viewer for NIfTI volumes with a label overlay."""
+"""``vz.viewer``: a Cornerstone3D viewer for NIfTI and NRRD volumes with a label overlay."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import streamlit as st
 from streamlit import config
 from streamlit.errors import StreamlitAPIException
+from vizlish import _nrrd
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -49,12 +50,19 @@ def _url(source: str | os.PathLike[str]) -> str:
     )
 
     try:
+        if _nrrd.is_nrrd(text):
+            text = os.fspath(_nrrd.as_nifti(text))
         served = register_file(text)
     except FileNotFoundError as exc:
         raise StreamlitAPIException(
             f"vz.viewer could not find {text!r}. Paths are relative to the folder "
             "you ran the app from.",
             error_id="viewer-file-not-found",
+        ) from exc
+    except ValueError as exc:
+        raise StreamlitAPIException(
+            f"vz.viewer could not read the NRRD file {text!r}: {exc}",
+            error_id="viewer-nrrd-invalid",
         ) from exc
     base = str(config.get_option("server.baseUrlPath")).strip("/")
     return "/" + "/".join(part for part in (base, ROUTE_PREFIX, served) if part)
@@ -349,7 +357,7 @@ def viewer(
     key: str | None = None,
     height: int = 620,
 ) -> Any:
-    """Show a NIfTI volume, optionally with a label or heatmap overlay.
+    """Show a NIfTI or NRRD volume, optionally with a label or heatmap overlay.
 
     Slice with the wheel or slider, switch between axial, coronal and sagittal,
     window the image with a left-drag and zoom with a right-drag. Hovering reads
@@ -360,15 +368,18 @@ def viewer(
     Parameters
     ----------
     image : str or Path
-        The volume to show: a path to a ``.nii`` or ``.nii.gz`` file (relative to
-        the folder you ran the app from) or an ``http(s)`` URL.
+        The volume to show: a path to a ``.nii``, ``.nii.gz`` or ``.nrrd`` file
+        (relative to the folder you ran the app from) or an ``http(s)`` URL to a
+        NIfTI file. An NRRD file is converted to NIfTI on the server the first time
+        it is shown, keeping its space directions and origin, so it lines up with a
+        NIfTI ``overlay`` of the same scan.
     overlay : str, Path or None
-        A volume covering the same space as ``image``. For a segmentation it must
-        be on the same grid, and each voxel holds a label number (0 is
-        background). For a heatmap each voxel holds a continuous value, and
-        voxels equal to ``overlay_nodata`` are transparent; a heatmap may use a
-        coarser grid than the image, which loads faster. If this is ``None``
-        (default), only the image is shown.
+        A volume covering the same space as ``image``, of the same file types. For
+        a segmentation it must be on the same grid, and each voxel holds a label
+        number (0 is background). For a heatmap each voxel holds a continuous
+        value, and voxels equal to ``overlay_nodata`` are transparent; a heatmap
+        may use a coarser grid than the image, which loads faster. If this is
+        ``None`` (default), only the image is shown.
     labels : dict or None
         Maps label numbers to names, shown on hover. Unnamed labels show as
         "Label N". In heatmap mode they name the ``regions``.

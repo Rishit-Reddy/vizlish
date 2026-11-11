@@ -34,7 +34,7 @@ page:                       # 1. about the page: title, summary, credits
   title: Organ volume GWAS
 
 sources:                    # 2. the study's files, each given a name and a kind
-  anatomy: {kind: volume, path: Volumes/Template1_MRI_Water.nii.gz}
+  anatomy: {kind: volume, path: Volumes/Template1_MRI_Water.nrrd}
   organs:  {kind: labels, path: Volumes/Template1_MRI_Organ_Mask.nii.gz,
             names: Organwise_Data/Organ_Mask_Names.txt}
   mvmr:    {kind: table, path: Organwise_Data/MVMR_T2D.txt, key: id}
@@ -99,7 +99,10 @@ Without `layout:` the views are stacked top to bottom in the order written. With
   `examples/gwas/` mirrors it with made-up data.
 - Paths are relative to `study.yaml` and must stay inside the study folder.
 - Text tables: header row, tab-separated (comma and semicolon also detected).
-- Scans are NIfTI (`.nii.gz`). The lab's NRRD templates must be converted until NRRD support lands.
+- Scans are NIfTI (`.nii`, `.nii.gz`) or NRRD (`.nrrd`). The server converts an NRRD to NIfTI the first
+  time it is shown and keeps the copy until the file changes. Its space directions and origin are kept, so an
+  NRRD template overlays a NIfTI mask of the same scan. Supported: one 3D volume with its data in the same
+  file, raw, gzip or bzip2 encoded.
 - **Only aggregate results go in a study folder.** Per-subject scans or tables never do.
   (The real CT demo, `examples/gwas/use_real_ct.py`, writes to git-ignored `examples/data/`.)
 
@@ -128,6 +131,7 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | A. Layout grid | `layout:` rows, columns, widths and stacks |
 | B. Contents panel (#29) | A viewer's contents show under it by default; `type: panel, of: scan` places them elsewhere; `hover: contents` puts them in the popup |
 | D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
+| NRRD volumes (#36) | `kind: volume` or `labels` with a `.nrrd` path, converted to NIfTI on the server |
 | Coloured result maps (#32, part) | `kind: map` + `kind: colormap` sources, a viewer's `map:`, `opacity`, `legend`, value on hover, labels as the map's regions (`examples/t2d_voxel/`) |
 
 **Next**, each independent of the others:
@@ -139,7 +143,6 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | Facets (#33) | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts (#34) | Forest and line (age curves) from a long table (study 2) |
 | Supervoxels (#35) | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |
-| NRRD anatomy (#36) | Read the lab's `.nrrd` templates without converting them |
 | Python hook (#41) | `@vz.view("forest")` / `@vz.source("fn")` referenced by name from YAML |
 
 Not planned now: static export, linked viewports, data reshaping inside YAML,
