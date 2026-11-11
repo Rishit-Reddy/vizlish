@@ -31,6 +31,7 @@ _CHANGES = (
     ("A source of the wrong kind", "image: anatomy", "image: organs"),
     ("An unknown key", "picker: true", "pickr: true"),
     ("A path outside the study folder", "path: scan.nii.gz", "path: ../scan.nii.gz"),
+    ("A volume used as a result map", "map: odds_ratio", "map: anatomy"),
 )
 
 

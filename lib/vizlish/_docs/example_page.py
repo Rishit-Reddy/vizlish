@@ -23,8 +23,11 @@ def example_page() -> None:
     folder = example_folder()
     st.title("Example")
     st.markdown(
-        "A complete study: one scan, one label volume with three organs and a "
-        "results table. The YAML is on the left and the page it makes on the right."
+        "A complete study: one scan, one label volume with three organs, a "
+        "results table and a result map of made-up odds ratios with its colour "
+        "map. The first viewer shows each organ's results; the second draws the "
+        "map, with the organs as regions. The YAML is on the left and the page it "
+        "makes on the right."
     )
     code, live = st.columns([2, 3])
     with code:
