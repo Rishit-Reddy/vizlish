@@ -65,7 +65,7 @@ def _problems(file: Path) -> str:
 
 
 def test_the_view_union_comes_from_the_registry() -> None:
-    assert set(REGISTRY) == {"viewer", "panel"}
+    assert set(REGISTRY) == {"viewer", "panel", "forest", "line"}
     assert set(typing.get_args(View)) == {m.Model for m in REGISTRY.values()}
 
 
@@ -83,7 +83,7 @@ def test_a_study_loads_with_its_sources_and_views(study: Path) -> None:
 def test_an_unknown_view_type_gets_a_suggestion(study: Path) -> None:
     study.write_text(_STUDY.replace("type: viewer", "type: viewr"))
     assert (
-        "views.scan.type: 'viewr' is not allowed; use one of 'viewer', 'panel'; did you mean 'viewer'?"
+        "views.scan.type: 'viewr' is not allowed; use one of 'viewer', 'panel', 'forest', 'line'; did you mean 'viewer'?"
         in _problems(study)
     )
 

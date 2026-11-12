@@ -6,6 +6,11 @@ Picking or clicking an organ shows, below that scan, its measurements, synthetic
 type 2 diabetes odds ratios, a forest plot across the adjustment models, and a
 synthetic Manhattan plot. Hovering shows the organ's name and measurements.
 
+Below the scans, each sex gets a synthetic curve of the selected organ's mean volume by
+age (controls and T2D, with a shaded band) and a forest plot of every organ's T2D odds
+ratio (volume, model M3), with the selected organ marked. Both are drawn from long
+tables (`T2D_results.txt`, `Age_curves.txt`) by the `line` and `forest` views.
+
 A "Layer" switch above each scan shows its organs, its tissues (muscle, bone and
 five kinds of fat) or its body regions, all from the dataset's BOA segmentations.
 Each is one entry of the viewer's `layers:`, with its own dropdown and hover; only
@@ -19,7 +24,7 @@ Volumes/         Female_CT.nii.gz, Male_CT.nii.gz,
                  Female_Organ_Mask.nii.gz, Male_Organ_Mask.nii.gz,
                  <Sex>_Tissues.nii.gz, <Sex>_Body_Regions.nii.gz
 Organwise_Data/  Organ_Mask_Names.txt, Tissue_Names.txt, Body_Region_Names.txt,
-                 Measurements_<Sex>.txt, T2D_<Sex>.txt,
+                 Measurements_<Sex>.txt, T2D_<Sex>.txt, T2D_results.txt, Age_curves.txt,
                  T2D_Forest_plot_<id>.png, Manhattan_plot_<id>.png
 ```
 

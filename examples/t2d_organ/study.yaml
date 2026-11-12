@@ -28,6 +28,9 @@ sources:
   male_measured: {kind: table, path: Organwise_Data/Measurements_Male.txt}
   female_t2d: {kind: table, path: Organwise_Data/T2D_Female.txt}
   male_t2d: {kind: table, path: Organwise_Data/T2D_Male.txt}
+  # Long tables: one row per organ, sex, model and measure, or per organ, sex, group and age.
+  t2d_results: {kind: table, path: Organwise_Data/T2D_results.txt}
+  age_curves: {kind: table, path: Organwise_Data/Age_curves.txt}
 
 views:
   male:
@@ -94,6 +97,56 @@ views:
   male_details: {type: panel, of: male, empty: Select a region in the dropdown menu or click in the viewer.}
   female_details: {type: panel, of: female, empty: Select a region in the dropdown menu or click in the viewer.}
 
+  male_curve:
+    type: line
+    title: "Male: mean organ volume by age (synthetic)"
+    source: age_curves
+    x: age
+    y: mean_volume_ml
+    series: group
+    band: [ci_low, ci_high]
+    for: male
+    where: {sex: male}
+    empty: Select an organ to see its volume by age.
+  female_curve:
+    type: line
+    title: "Female: mean organ volume by age (synthetic)"
+    source: age_curves
+    x: age
+    y: mean_volume_ml
+    series: group
+    band: [ci_low, ci_high]
+    for: female
+    where: {sex: female}
+    empty: Select an organ to see its volume by age.
+
+  male_ors:
+    type: forest
+    title: "Male: T2D odds ratio per organ, volume, model M3 (synthetic)"
+    source: t2d_results
+    label: name
+    estimate: odds_ratio
+    low: ci_low
+    high: ci_high
+    reference: 1
+    log: true
+    highlight: male
+    where: {sex: male, model: M3, measure: Vol}
+  female_ors:
+    type: forest
+    title: "Female: T2D odds ratio per organ, volume, model M3 (synthetic)"
+    source: t2d_results
+    label: name
+    estimate: odds_ratio
+    low: ci_low
+    high: ci_high
+    reference: 1
+    log: true
+    highlight: female
+    where: {sex: female, model: M3, measure: Vol}
+
 layout:
   - {columns: [male, female]}
   - {columns: [male_details, female_details]}
+  - {columns: [male_curve, female_curve]}
+  - {columns: [male_ors, female_ors]}

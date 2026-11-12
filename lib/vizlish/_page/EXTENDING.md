@@ -168,6 +168,20 @@ Pictures are laid out by the layout: two side by side when the block's view has 
 layout row to itself (`ctx.row_width(name) == 1`), stacked when it shares the row, since
 it is already narrow (`panel.plots_per_row`). Tables and links stay full width in order.
 
+## Forest and line charts (built)
+
+`{type: forest, source, label, estimate, low, high, reference, log, highlight, where}` and
+`{type: line, source, x, y, series, band: [low, high], for, where}` draw a long results
+table (one row per organ, sex, model, ...) with `st.vega_lite_chart`. `where:` keeps the
+rows whose columns hold the given values, e.g. `{sex: male, model: M3}`; facets (#33) can
+fill these later. The table's `key` column (default `id`) links a row to a label:
+`highlight: scan` marks the rows of the label selected in `scan`, and `for: scan` (field
+`of`, since `for` is a Python keyword) draws only that label's rows. Empty and `NA` cells
+are left out. Shared reading and checks are in `charts.py`: an unknown column lists the
+table's columns (did you mean), a `where` value no row has lists the values there, and a
+text cell in a number column is named. Tests: `vizlish_page_view_forest_test.py` and
+`vizlish_page_view_line_test.py`. `examples/t2d_organ/` draws both per sex.
+
 ## Open work (built on this foundation)
 
 D (orientations) is built: a viewer's `orientations` and `start` pass through `vz.viewer`
@@ -185,7 +199,6 @@ to `viewer/src/views.ts`; C adds its parameters next to them.
 
 - A faster layer switch: load only the new layer, not the scan again.
 - Facets: `{sex}` in paths, pickers, side by side (#33).
-- Forest and line charts from a long table (#34).
 - Supervoxels: one popup with every map's beta/p (#35). Popup details already load per label
   on hover, so 20k labels stay quick (`examples/support/supervoxel_stress`).
 - Python hook: custom views and computed sources referenced by name (#41).
