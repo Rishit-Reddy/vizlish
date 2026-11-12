@@ -357,6 +357,7 @@ def viewer(
     hover_also: Sequence[tuple[Any, ...]] = (),
     click_details: dict[int, dict[str, Any]] | None = None,
     click_selects: bool = True,
+    highlight: bool = False,
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -497,6 +498,10 @@ def viewer(
         Whether a click selects the label under it. If this is ``False``, the
         selection only changes through ``selected``, and the click is still
         reported to ``on_click``. This is ``True`` by default.
+    highlight : bool
+        Whether hovering a label draws it bright and dims the others, while
+        nothing is selected. Needs a label overlay, not a heatmap. Labels above
+        255 are not dimmed. This is ``False`` by default.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -551,10 +556,17 @@ def viewer(
             "overlay, pass the label volume as overlay.",
             error_id="viewer-regions-without-heatmap",
         )
-    if not isinstance(click_selects, bool):
+    for flag, value in (("click_selects", click_selects), ("highlight", highlight)):
+        if not isinstance(value, bool):
+            raise StreamlitAPIException(
+                f"vz.viewer {flag} must be True or False, got {value!r}.",
+                error_id=f"viewer-{flag.replace('_', '-')}-invalid",
+            )
+    if highlight and (overlay is None or overlay_type == "heatmap"):
         raise StreamlitAPIException(
-            f"vz.viewer click_selects must be True or False, got {click_selects!r}.",
-            error_id="viewer-click-selects-invalid",
+            "vz.viewer highlight needs a label overlay: pass the label volume as "
+            "overlay, without overlay_type='heatmap'.",
+            error_id="viewer-highlight-without-labels",
         )
     if click_details and (
         overlay is None or (overlay_type == "heatmap" and regions is None)
@@ -617,6 +629,7 @@ def viewer(
             "show_popup": show_popup,
             "click_hover": _hover_buckets(click_details),
             "click_selects": click_selects,
+            "highlight": highlight,
             "also": also,
         },
         height=height,

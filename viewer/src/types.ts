@@ -24,6 +24,7 @@ export interface ViewerData {
   show_popup?: boolean // false: hovering opens no popup; the readout line still updates
   click_hover?: HoverIndex | null // what a click pins in a popup, per label; null pins nothing
   click_selects?: boolean // false: a click does not change the selection
+  highlight?: boolean // hovering a label brightens it and dims the others
   also?: AlsoLabels[] | null // more label volumes named at the voxel under the pointer
 }
 

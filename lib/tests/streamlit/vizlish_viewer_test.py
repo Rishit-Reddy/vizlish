@@ -609,8 +609,10 @@ def test_viewer_sends_click_settings_with_defaults(
     vz.viewer(volume, volume, key="v")
     assert mounted["data"]["click_hover"] is None
     assert mounted["data"]["click_selects"] is True
-    vz.viewer(volume, volume, click_selects=False, key="w")
+    assert mounted["data"]["highlight"] is False
+    vz.viewer(volume, volume, click_selects=False, highlight=True, key="w")
     assert mounted["data"]["click_selects"] is False
+    assert mounted["data"]["highlight"] is True
 
 
 def test_viewer_serves_click_details_in_buckets(
@@ -637,6 +639,17 @@ def test_viewer_rejects_malformed_click_details(
     ("kwargs", "match"),
     [
         pytest.param({"click_selects": "yes"}, "click_selects must be", id="selects"),
+        pytest.param({"highlight": 1}, "highlight must be", id="highlight-not-bool"),
+        pytest.param(
+            {"overlay": None, "highlight": True},
+            "highlight needs a label overlay",
+            id="highlight-without-overlay",
+        ),
+        pytest.param(
+            {"overlay_type": "heatmap", "highlight": True},
+            "highlight needs a label overlay",
+            id="highlight-on-heatmap",
+        ),
         pytest.param(
             {"overlay": None, "click_details": {5: {"name": "Liver"}}},
             "click_details needs labels",

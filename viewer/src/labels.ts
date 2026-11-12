@@ -1,7 +1,7 @@
 // The label overlay: which labels a labelmap holds, where each one is, which
 // are visible, and what the hover popup says about each one.
 import { cache, type Types } from "@cornerstonejs/core"
-import { Enums as ToolsEnums, segmentation } from "@cornerstonejs/tools"
+import { Enums as ToolsEnums, segmentation, type Types as ToolsTypes } from "@cornerstonejs/tools"
 import { labelColor } from "./helpers"
 import type { Hover } from "./popup"
 
@@ -52,6 +52,11 @@ export async function fetchHoverBucket(url: string): Promise<Record<string, Hove
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return (await response.json()) as Record<string, Hover>
 }
+
+// Fill opacity of the hovered label and of the others while one is hovered; unhovered,
+// labels use Cornerstone's default.
+const DIM = 0.12
+const LIT = 0.75
 
 export function createLabels(segId: string, maskVolumeId: string, viewportIds: string[]) {
   let present: number[] = [] // label values that occur in the mask
@@ -173,6 +178,32 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
     }
   }
 
+  // Draw `label` bright and every other label dim; null restores the fill labels had
+  // before. A label keeps the style of its own that it was last given, so each one
+  // styled is remembered and put back.
+  let lit: number | null = null
+  let base: ToolsTypes.LabelmapStyle | undefined
+  const styled = new Set<number>()
+  const highlight = (label: number | null) => {
+    if (label === lit) return
+    const style = segmentation.config.style
+    base ??= style.getStyle({ ...spec })
+    const fill = (alpha: number) => ({ fillAlpha: alpha, fillAlphaInactive: alpha })
+    const shade = (segmentIndex: number | undefined, alpha: number) =>
+      style.setStyle({ ...spec, segmentIndex }, fill(alpha))
+    if (label === null) {
+      shade(undefined, base.fillAlpha ?? 0.5)
+      for (const l of styled) shade(l, base.fillAlpha ?? 0.5)
+      styled.clear()
+    } else {
+      shade(undefined, DIM)
+      if (lit !== null) shade(lit, DIM)
+      shade(label, LIT)
+      styled.add(label)
+    }
+    lit = label
+  }
+
   const remove = () => {
     try {
       segmentation.removeSegmentation(segId)
@@ -181,5 +212,5 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
     }
   }
 
-  return { labelmap, attach, locate, showOnly, remove }
+  return { labelmap, attach, locate, showOnly, highlight, remove }
 }
