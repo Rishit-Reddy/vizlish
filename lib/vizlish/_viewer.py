@@ -500,8 +500,8 @@ def viewer(
         reported to ``on_click``. This is ``True`` by default.
     highlight : bool
         Whether hovering a label draws it bright and dims the others, while
-        nothing is selected. Needs a label overlay, not a heatmap. Labels above
-        255 are not dimmed. This is ``False`` by default.
+        nothing is selected. Needs a label overlay, not a heatmap.
+        This is ``False`` by default.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],

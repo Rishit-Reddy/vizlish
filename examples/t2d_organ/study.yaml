@@ -39,9 +39,8 @@ views:
       - labels: male_organs
         dropdown: true
         dropdown_label: Organ
-        hover: contents
-        hover_contents:
-          - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
+        hover: name                 # hovering names the organ
+        click: popup                # a click pins its contents by the pointer
         contents:
           - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
           - type: rows
@@ -69,9 +68,8 @@ views:
       - labels: female_organs
         dropdown: true
         dropdown_label: Organ
-        hover: contents
-        hover_contents:
-          - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
+        hover: name                 # hovering names the organ
+        click: popup                # a click pins its contents by the pointer
         contents:
           - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
           - type: rows
