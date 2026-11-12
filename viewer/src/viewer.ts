@@ -5,7 +5,7 @@
 //   views.ts        axial / coronal / sagittal viewports, sliders, layout
 //   labels.ts       the label overlay: scan, locate, visibility, hover details
 //   heatmap.ts      the heatmap overlay: colour map, opacity, legend
-//   popup.ts        the hover popup; blocks/ draws each block type in it
+//   popup.ts        the hover popup, and the popup a click pins; blocks/ draws each block type in it
 //   pointer.ts      hover and click on a viewport
 import { Enums, RenderingEngine, cache, setVolumesForViewports, utilities, type Types } from "@cornerstonejs/core"
 import { ToolGroupManager } from "@cornerstonejs/tools"
@@ -124,7 +124,9 @@ export default function (component: Component) {
     popup.refresh()
     rehover?.()
   })
-  const popup = createPopup(q("stage"), q("pop"), (label) => lookupHover(cur.hover, label), labelName, ac.signal)
+  const popup = createPopup(q("stage"), q("pop"), (label) => lookupHover(cur.hover, label), labelName, ac.signal, (label) =>
+    lookupHover(cur.click_hover, label),
+  )
   const popupOn = () => cur.show_popup !== false
 
   // The `also` volumes' labels at a point: which mask, its label there, and its name.
@@ -192,7 +194,7 @@ export default function (component: Component) {
     const sel = selection
     if (!ready || !mask || !labelUrl(cur) || sel === applied) return
     applied = sel
-    popup.hide()
+    popup.close()
     info.textContent = "Move the pointer over the volume to inspect a voxel."
     const ijk = sel === null ? undefined : labels.locate(sel)
     const world = ijk ? (mask.imageData!.indexToWorld(ijk) as Types.Point3) : undefined
@@ -368,11 +370,13 @@ export default function (component: Component) {
           if (!d) return
           // A click selects the label (or region) under it; a heatmap without regions
           // has nothing to select, so the click is only reported.
-          if (labelUrl(cur)) {
+          if (labelUrl(cur) && cur.click_selects !== false) {
             selection = clickedSelection(d.label)
             applySelection()
             setState("selected", selection)
           }
+          // Pinned after the selection is applied, which closes the popup.
+          if (cur.click_hover) popup.click(e, d.label)
           const click: Record<string, unknown> = { ijk: d.ijk, value: d.value, label: d.label ?? null }
           if (isHeatmap) click.overlay = d.heat ?? null
           trigger("click", click)

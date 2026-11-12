@@ -22,6 +22,8 @@ export interface ViewerData {
   start?: Orientation // the orientation shown first
   hover?: HoverIndex | null // where to fetch what the hover popup shows, per label
   show_popup?: boolean // false: hovering opens no popup; the readout line still updates
+  click_hover?: HoverIndex | null // what a click pins in a popup, per label; null pins nothing
+  click_selects?: boolean // false: a click does not change the selection
   also?: AlsoLabels[] | null // more label volumes named at the voxel under the pointer
 }
 
