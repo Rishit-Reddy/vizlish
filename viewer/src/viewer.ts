@@ -349,8 +349,7 @@ export default function (component: Component) {
           // Every label is named on hover, also while another one is selected.
           const label = d?.label
           if (cur.highlight && ready && selection === null) {
-            labels.highlight(label && label > 0 ? label : null)
-            engine?.render()
+            if (labels.highlight(label && label > 0 ? label : null)) engine?.render()
           }
           info.textContent = d
             ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
@@ -369,10 +368,7 @@ export default function (component: Component) {
         leave: () => {
           rehover = undefined
           popup.leave()
-          if (cur.highlight) {
-            labels.highlight(null)
-            engine?.render()
-          }
+          if (cur.highlight && labels.highlight(null)) engine?.render()
         },
         click: (e) => {
           const d = describe(idx, e)
@@ -440,7 +436,7 @@ export default function (component: Component) {
       next.start === data.start,
     update: (next, t, s) => {
       cur = next
-      if (!next.highlight) labels.highlight(null)
+      if (!next.highlight && labels.highlight(null)) engine?.render()
       trigger = t
       setState = s
       const result = passedSelection(selection, passed, next.selected ?? null)

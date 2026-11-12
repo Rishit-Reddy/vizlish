@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { bucketUrl, hoverCache, type HoverIndex } from "./labels"
+import { bucketUrl, highlightSteps, hoverCache, type HoverIndex } from "./labels"
 import type { Hover } from "./popup"
 
 describe("bucketUrl", () => {
@@ -73,5 +73,47 @@ describe("hoverCache", () => {
     expect(lookup(next, 5)).toEqual({ state: "loading" })
     await flush()
     expect(lookup(next, 5)).toEqual({ state: "ready", hover: { name: "b.json" } })
+  })
+})
+
+describe("highlightSteps", () => {
+  it("lights the hovered label and dims all the others", () => {
+    expect(highlightSteps(null, [], 5)).toEqual({
+      steps: [
+        { label: undefined, shade: "dim" },
+        { label: 5, shade: "lit" },
+      ],
+      styled: [5],
+    })
+  })
+
+  it("dims the previous label when moving to another", () => {
+    const change = highlightSteps(5, [5], 7)
+    expect(change?.steps).toEqual([
+      { label: undefined, shade: "dim" },
+      { label: 5, shade: "dim" },
+      { label: 7, shade: "lit" },
+    ])
+    expect(change?.styled).toEqual([5, 7])
+  })
+
+  it("restores the base and every styled label on leaving", () => {
+    expect(highlightSteps(7, [5, 7], null)).toEqual({
+      steps: [
+        { label: undefined, shade: "base" },
+        { label: 5, shade: "base" },
+        { label: 7, shade: "base" },
+      ],
+      styled: [],
+    })
+  })
+
+  it("changes nothing for the same label", () => {
+    expect(highlightSteps(5, [5], 5)).toBeNull()
+    expect(highlightSteps(null, [], null)).toBeNull()
+  })
+
+  it("does not list a label twice when it is lit again", () => {
+    expect(highlightSteps(7, [5, 7], 5)?.styled).toEqual([5, 7])
   })
 })

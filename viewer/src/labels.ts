@@ -58,6 +58,34 @@ export async function fetchHoverBucket(url: string): Promise<Record<string, Hove
 const DIM = 0.12
 const LIT = 0.75
 
+export type Shade = "base" | "dim" | "lit"
+
+// The style changes that make `next` the highlighted label (null: none), given the
+// label lit now and the labels that have a style of their own (`styled`). A step's
+// `label` is undefined for every label at once. Null when nothing changes. A label
+// keeps the style it was last given, so every styled label is put back on leaving.
+export function highlightSteps(
+  lit: number | null,
+  styled: readonly number[],
+  next: number | null,
+): { steps: { label: number | undefined; shade: Shade }[]; styled: number[] } | null {
+  if (next === lit) return null
+  if (next === null) {
+    return {
+      steps: [{ label: undefined, shade: "base" }, ...styled.map((label) => ({ label, shade: "base" as const }))],
+      styled: [],
+    }
+  }
+  return {
+    steps: [
+      { label: undefined, shade: "dim" },
+      ...(lit === null ? [] : [{ label: lit, shade: "dim" as const }]),
+      { label: next, shade: "lit" },
+    ],
+    styled: styled.includes(next) ? [...styled] : [...styled, next],
+  }
+}
+
 export function createLabels(segId: string, maskVolumeId: string, viewportIds: string[]) {
   let present: number[] = [] // label values that occur in the mask
   const centroid = new Map<number, [number, number, number]>() // label -> mean ijk
@@ -179,29 +207,24 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
   }
 
   // Draw `label` bright and every other label dim; null restores the fill labels had
-  // before. A label keeps the style of its own that it was last given, so each one
-  // styled is remembered and put back.
+  // before. Returns whether anything changed, so the caller renders only then.
   let lit: number | null = null
   let base: ToolsTypes.LabelmapStyle | undefined
-  const styled = new Set<number>()
-  const highlight = (label: number | null) => {
-    if (label === lit) return
+  let styled: number[] = []
+  const highlight = (label: number | null): boolean => {
+    const change = highlightSteps(lit, styled, label)
+    if (!change) return false
     const style = segmentation.config.style
     base ??= style.getStyle({ ...spec })
-    const fill = (alpha: number) => ({ fillAlpha: alpha, fillAlphaInactive: alpha })
-    const shade = (segmentIndex: number | undefined, alpha: number) =>
-      style.setStyle({ ...spec, segmentIndex }, fill(alpha))
-    if (label === null) {
-      shade(undefined, base.fillAlpha ?? 0.5)
-      for (const l of styled) shade(l, base.fillAlpha ?? 0.5)
-      styled.clear()
-    } else {
-      shade(undefined, DIM)
-      if (lit !== null) shade(lit, DIM)
-      shade(label, LIT)
-      styled.add(label)
+    const fills = {
+      base: { fillAlpha: base.fillAlpha, fillAlphaInactive: base.fillAlphaInactive },
+      dim: { fillAlpha: DIM, fillAlphaInactive: DIM },
+      lit: { fillAlpha: LIT, fillAlphaInactive: LIT },
     }
+    for (const step of change.steps) style.setStyle({ ...spec, segmentIndex: step.label }, fills[step.shade])
+    styled = change.styled
     lit = label
+    return true
   }
 
   const remove = () => {
