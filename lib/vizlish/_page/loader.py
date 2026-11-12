@@ -10,6 +10,7 @@ from typing import Any, cast
 import yaml  # type: ignore[import-untyped]
 
 from streamlit.errors import StreamlitAPIException
+from vizlish._page import facets as facets_
 from vizlish._page import layout
 from vizlish._page.build import build, spec_error
 from vizlish._page.context import Context
@@ -25,7 +26,9 @@ _VIEW_NAME = re.compile(r"[a-z][a-z0-9_]*")
 
 def _check_data(spec: Spec, errors: list[str]) -> None:
     """Check that the files the spec names exist and that its references fit."""
-    check_sources(spec.sources, spec.root, errors)
+    facets_.check(spec.facets, errors)
+    facets_.check_paths(spec.facets, spec.sources, spec.views, errors)
+    check_sources(spec.sources, spec.root, errors, spec.facets)
     ctx = Context(spec.root, spec.sources, spec.views)
     for name, view in spec.views.items():
         REGISTRY[view.type].check(view, ctx, f"views.{name}", errors)
@@ -57,7 +60,8 @@ def parse(data: Any, name: str = "the page spec", root: Path | None = None) -> S
         raise spec_error(name, ["the file must be a mapping with `vizlish` and `page`"])
     data = dict(data)
     errors.extend(
-        f"{key}: not supported yet; this version reads only `vizlish`, `page`, `sources`, `views` and `layout`"
+        f"{key}: not supported yet; this version reads only `vizlish`, `page`, "
+        "`facets`, `sources`, `views` and `layout`"
         for key in _PLANNED
         if data.pop(key, None) is not None
     )

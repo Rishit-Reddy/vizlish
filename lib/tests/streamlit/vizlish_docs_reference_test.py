@@ -25,7 +25,8 @@ def test_every_registered_view_and_block_is_documented():
 
 def test_sections_follow_the_order_a_researcher_meets_them():
     paths = [m.path for m in reference.models()]
-    assert paths.index("page") < paths.index("sources.<name>")
+    assert paths.index("page") < paths.index("facets.<name>")
+    assert paths.index("facets.<name>") < paths.index("sources.<name>")
     assert paths.index("sources.<name>") < paths.index("views.<name>")
     assert paths.index("views.<name>") < paths.index("views.<name>.contents[]")
 
@@ -44,6 +45,7 @@ def test_key_rows_use_yaml_words():
 def test_shorthand_and_aliases_are_noted():
     by_path = {m.path: m for m in reference.models()}
     assert by_path["page.title"].shorthand == "text"
+    assert by_path["facets.<name>"].shorthand == "values"
     assert by_path["page.credits"].aliases == {"licence": "license"}
 
 
