@@ -1,0 +1,34 @@
+vizlish: 1
+page:
+  title: {text: Odds ratios by sex and model, icon: "⚖️"}
+  subtitle: Synthetic phantom with made-up odds ratios
+  summary: Male and female side by side; pick the model above the scans. Every number is made up.
+
+facets:
+  sex: {values: [male, female], compare: true}   # side by side
+  model: [m1, m2]                                 # a picker
+
+sources:
+  anatomy: {kind: volume, path: "Volumes/anatomy_{sex}.nii.gz"}
+  organs:
+    kind: labels
+    path: "Volumes/organs_{sex}.nii.gz"
+    names: Organwise_Data/Organ_Mask_Names.txt
+  odds: {kind: map, path: "Maps/or_{sex}_{model}.nii.gz", label: Odds ratio}
+  t2d: {kind: table, path: "Organwise_Data/T2D_{sex}_{model}.txt"}
+
+views:
+  scan:
+    type: viewer
+    image: anatomy
+    labels: organs
+    map: odds
+    dropdown: true
+    dropdown_label: Organ
+    contents:
+      - {type: rows, source: t2d, columns: [OR, p]}
+  details: {type: panel, of: scan, empty: Pick an organ.}
+
+layout:
+  - [scan]
+  - [details]

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+import importlib.util
+import shutil
+from pathlib import Path
+from typing import Any
 
 import pytest
 import vizlish as vz
@@ -14,9 +17,7 @@ from vizlish._page.layout import Row
 from streamlit.errors import StreamlitAPIException
 from streamlit.testing.v1 import AppTest
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
+_EXAMPLE = Path(__file__).parents[3] / "examples" / "facets"
 _STUDY = """\
 vizlish: 1
 page: {title: Odds}
@@ -381,3 +382,17 @@ def test_compared_views_nest_columns_inside_their_layout_cell(
     assert len(app.columns) == 6  # the row's 2, the scan copies' 2, the panel copies' 2
     (nested,) = app.columns[0].children.values()
     assert [c.type for c in nested.children.values()] == ["column", "column"]
+
+
+def test_the_example_study_loads(tmp_path: Path) -> None:
+    """The synthetic 2 x 2 example writes every file its study.yaml names."""
+    script = _EXAMPLE / "make_fake_data.py"
+    spec = importlib.util.spec_from_file_location("facets_make_fake_data", script)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.write(tmp_path)
+    shutil.copy(_EXAMPLE / "study.yaml", tmp_path / "study.yaml")
+    loaded = vz.load(tmp_path / "study.yaml")
+    assert facets.compared(loaded.facets) is not None
