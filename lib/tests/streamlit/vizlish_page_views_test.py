@@ -963,10 +963,6 @@ def test_click_panel_with_a_panel_view_loads(
     ("keys", "problem"),
     [
         (
-            "    click: popup\n    contents: []\n",
-            "views.scan.click: 'popup' needs `contents` to show",
-        ),
-        (
             "    click: panel\n",
             "views.scan.click: 'panel' needs a view with `type: panel` and `of: scan`",
         ),
@@ -974,12 +970,14 @@ def test_click_panel_with_a_panel_view_loads(
     ],
 )
 def test_click_mistakes_are_named(study: Path, keys: str, problem: str) -> None:
-    text = _STUDY.replace("    dropdown: true\n", f"    dropdown: true\n{keys}")
-    if "contents: []" in keys:
-        text = text.split("    contents:")[0].replace("hover: contents", "hover: name")
-        text += keys
-    study.write_text(text, encoding="utf-8")
+    _with_scan_keys(study, keys)
     assert problem in _problems(study)
+
+
+def test_click_popup_needs_contents(study: Path) -> None:
+    text = _STUDY.split("    contents:", 1)[0].replace("hover: contents", "hover: name")
+    study.write_text(text + "    click: popup\n", encoding="utf-8")
+    assert "views.scan.click: 'popup' needs `contents` to show" in _problems(study)
 
 
 def test_click_belongs_in_each_layer(study: Path, calls: list[dict[str, Any]]) -> None:

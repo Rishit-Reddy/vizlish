@@ -55,7 +55,7 @@ class Layer:
         "name"  # the hover popup: nothing, the label's name, or also its contents
     )
     click: Literal["popup", "panel", "none"] | None = (
-        None  # `popup` pins the contents by the pointer, `panel` needs a panel view, `none` selects nothing
+        None  # left out: selects the label; `popup` also pins contents; `panel` needs a panel; `none` selects nothing
     )
     hover_contents: tuple[
         Block, ...

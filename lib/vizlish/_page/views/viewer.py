@@ -60,7 +60,7 @@ class Model:
         "name"  # the hover popup: nothing, the label's name, or also its contents
     )
     click: Literal["popup", "panel", "none"] | None = (
-        None  # `popup` pins the contents by the pointer, `panel` needs a panel view, `none` selects nothing
+        None  # left out: selects the label; `popup` also pins contents; `panel` needs a panel; `none` selects nothing
     )
     highlight: bool = False  # hovering a label draws it bright and dims the others; labels drawn over the image only
     window: tuple[float, ...] | None = (
@@ -412,7 +412,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
             hover_also=also,
             click_details=click_details,
             click_selects=click_mode != "none",
-            highlight=view.highlight and not map_name,
+            highlight=view.highlight,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,
@@ -431,7 +431,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
             hover_also=also,
             click_details=click_details,
             click_selects=click_mode != "none",
-            highlight=view.highlight and not map_name,
+            highlight=view.highlight,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,
