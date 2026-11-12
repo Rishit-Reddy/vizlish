@@ -297,9 +297,22 @@ export default function (component: Component) {
     const el = views.elements[idx]
     const slider = views.sliders[idx]
 
+    // Until the volumes are in, scrolling or dragging would ask the viewport for a
+    // volume it does not have yet (an uncaught Cornerstone error). These listeners
+    // are added before Cornerstone's, so stopping the event here keeps it from them.
+    for (const type of ["wheel", "mousedown", "touchstart"]) {
+      el.addEventListener(
+        type,
+        (e) => {
+          if (!ready) e.stopImmediatePropagation()
+        },
+        { capture: true, signal: ac.signal },
+      )
+    }
+
     slider.oninput = () => {
       const vp = views.viewport(idx)
-      if (!vp) return
+      if (!vp || !ready) return
       utilities.jumpToSlice(el, { imageIndex: Number(slider.value) })
     }
     el.addEventListener(Enums.Events.CAMERA_MODIFIED, () => views.syncSlider(idx), { signal: ac.signal })
