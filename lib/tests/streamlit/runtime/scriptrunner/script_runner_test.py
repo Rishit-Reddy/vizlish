@@ -117,6 +117,7 @@ class ScriptRunnerTest(unittest.TestCase):
             MemoryMediaFileStorage("/mock/media")
         )
         mock_runtime.media_file_mgr.clear_session_refs = MagicMock()
+        mock_runtime.media_file_mgr.start_run_refs = MagicMock()
         Runtime._instance = mock_runtime
 
     def tearDown(self) -> None:
@@ -460,7 +461,7 @@ class ScriptRunnerTest(unittest.TestCase):
             sys.modules["__main__"].__file__
         ), " ScriptRunner should set the __main__.__file__ attribute correctly"
 
-        Runtime._instance.media_file_mgr.clear_session_refs.assert_called_once()
+        Runtime._instance.media_file_mgr.start_run_refs.assert_called_once()
 
     def test_run_one_fragment(self):
         """Tests that we can run one fragment."""
@@ -524,7 +525,7 @@ class ScriptRunnerTest(unittest.TestCase):
         ]
 
         fragment.assert_has_calls([call(), call(), call()])
-        Runtime._instance.media_file_mgr.clear_session_refs.assert_not_called()
+        Runtime._instance.media_file_mgr.start_run_refs.assert_not_called()
 
     def test_run_multiple_fragments_even_if_one_raised_an_exception(self):
         """Tests that fragments continue to run when previous fragment raised an error."""
@@ -563,7 +564,7 @@ class ScriptRunnerTest(unittest.TestCase):
 
         assert raised_exception["called"]
         fragment.assert_has_calls([call(), call()])
-        Runtime._instance.media_file_mgr.clear_session_refs.assert_not_called()
+        Runtime._instance.media_file_mgr.start_run_refs.assert_not_called()
 
     @parameterized.expand(
         [
@@ -1555,6 +1556,24 @@ class ScriptRunnerTest(unittest.TestCase):
 
         Runtime._instance.media_file_mgr.remove_orphaned_files.assert_called_once()
         Runtime._instance.dataframe_source_mgr.remove_orphaned_sources.assert_called_once()
+
+    def test_orphan_cleanup_skipped_when_stopped_for_rerun(self):
+        """A run stopped for a rerun may not have re-registered the media it shows.
+
+        Deleting its media then would 404 images still on screen, and the next run
+        serves them at the same URL, so the browser would not fetch them again.
+        """
+        scriptrunner = TestScriptRunner("good_script.py")
+        Runtime._instance.media_file_mgr.remove_orphaned_files = MagicMock()
+
+        scriptrunner._on_script_finished(
+            _finished_run_ctx(has_script_started=True),
+            ScriptRunnerEvent.SCRIPT_STOPPED_FOR_RERUN,
+            premature_stop=False,
+        )
+
+        Runtime._instance.media_file_mgr.remove_orphaned_files.assert_not_called()
+        Runtime._instance.dataframe_source_mgr.remove_orphaned_sources.assert_not_called()
 
     def test_stale_widget_removal_skipped_when_stopped_for_rerun(self):
         """A run stopped for rerun must reset triggers without dropping widgets.

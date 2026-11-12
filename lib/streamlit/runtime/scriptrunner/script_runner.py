@@ -613,7 +613,7 @@ class ScriptRunner:
                 # Otherwise, we're likely to remove files that still have corresponding
                 # download buttons/links to them present in the app, which will result
                 # in a 404 should the user click on them.
-                runtime.get_instance().media_file_mgr.clear_session_refs()
+                runtime.get_instance().media_file_mgr.start_run_refs()
                 # Same reasoning for lazy dataframe sources: on a fragment rerun
                 # we keep references so sources outside the fragment stay valid.
                 runtime.get_instance().dataframe_source_mgr.clear_session_refs()
@@ -1001,12 +1001,18 @@ class ScriptRunner:
         self.on_event.send(self, event=event)
 
         # Both cleanups below assume the body re-registered whatever is still in use, so
-        # a run that never reached its body would make everything look orphaned. The
-        # session refs were already cleared before this run, so deleting now would take
-        # files the app still displays with it. The next run that renders collects them.
-        if ctx.has_script_started:
+        # a run that never reached its body, or was stopped for a rerun before reaching
+        # all of it, would make the rest look orphaned. The session refs were already
+        # cleared before this run, so deleting now would take files the app still
+        # displays (an image then fails with a 404 that the next run, serving the same
+        # URL, does not repair). The next run that renders collects them.
+        if (
+            ctx.has_script_started
+            and event != ScriptRunnerEvent.SCRIPT_STOPPED_FOR_RERUN
+        ):
             # Remove orphaned files now that the script has run and files in use
-            # are marked as active.
+            # are marked as active; the files held from earlier runs go first.
+            runtime.get_instance().media_file_mgr.finish_run_refs(ctx.session_id)
             runtime.get_instance().media_file_mgr.remove_orphaned_files()
 
             # Prune lazy dataframe sources that were not re-registered this run.

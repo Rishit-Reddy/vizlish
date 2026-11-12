@@ -368,6 +368,63 @@ class MediaFileManagerTest(TestCase):
             [call(file_id) for file_id in file_ids], any_order=True
         )
 
+    def _show_image(self, session_id: str) -> str:
+        """Have ``session_id`` show one picture; return its file id."""
+        sample = IMAGE_FIXTURES["png"]
+        with mock.patch(
+            "streamlit.runtime.media_file_manager._get_session_id",
+            return_value=session_id,
+        ):
+            self.media_file_manager.add(
+                sample["content"], sample["mimetype"], "1.(0,0).0"
+            )
+        return _calculate_file_id(sample["content"], sample["mimetype"])
+
+    def test_a_running_session_keeps_its_files_through_another_sessions_cleanup(self):
+        """While a run re-registers its files, another session's cleanup keeps them.
+
+        Before, a run cleared its references first, so another tab finishing a run
+        in that window deleted pictures still on screen (a lasting 404).
+        """
+        shown = self._show_image("tab_1")
+        self.media_file_manager.start_run_refs("tab_1")
+
+        # Another tab finishes a run meanwhile.
+        self.media_file_manager.finish_run_refs("tab_2")
+        self.media_file_manager.remove_orphaned_files()
+
+        assert shown in self.media_file_manager._file_metadata
+
+    def test_a_finished_run_releases_the_files_it_no_longer_shows(self):
+        """Held files are released when the run completes, then cleaned up."""
+        shown = self._show_image("tab_1")
+        self.media_file_manager.start_run_refs("tab_1")
+
+        self.media_file_manager.finish_run_refs("tab_1")
+        self.media_file_manager.remove_orphaned_files()
+
+        assert shown not in self.media_file_manager._file_metadata
+
+    def test_a_run_stopped_for_a_rerun_keeps_holding_its_files(self):
+        """Starting again without finishing adds to what is held, losing nothing."""
+        shown = self._show_image("tab_1")
+        self.media_file_manager.start_run_refs("tab_1")
+        self.media_file_manager.start_run_refs("tab_1")  # the rerun that interrupted it
+
+        self.media_file_manager.remove_orphaned_files()
+
+        assert shown in self.media_file_manager._file_metadata
+
+    def test_clearing_a_closed_sessions_refs_also_releases_held_files(self):
+        """A session that ends mid-run lets go of what it held."""
+        shown = self._show_image("tab_1")
+        self.media_file_manager.start_run_refs("tab_1")
+
+        self.media_file_manager.clear_session_refs("tab_1")
+        self.media_file_manager.remove_orphaned_files()
+
+        assert shown not in self.media_file_manager._file_metadata
+
 
 class MediaFileManagerThreadingTest(unittest.TestCase):
     # The number of threads to run our tests on

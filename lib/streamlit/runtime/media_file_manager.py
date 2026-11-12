@@ -109,6 +109,11 @@ class MediaFileManager:
             collections.defaultdict(dict)
         )
 
+        # Dict[session ID] -> file_ids the session showed before its current run.
+        # They stay in use until that run completes, so another session's cleanup
+        # cannot delete files still on screen while this run re-registers them.
+        self._held_files_by_session: dict[str, set[str]] = {}
+
         # Dict of [file_id -> deferred callable metadata]
         # Used for deferred download button execution
         self._deferred_callables: dict[str, DeferredCallableEntry] = {}
@@ -131,6 +136,10 @@ class MediaFileManager:
         # Subtract all IDs that are in use by each session
         for session_file_ids_by_coord in self._files_by_session_and_coord.values():
             file_ids.difference_update(session_file_ids_by_coord.values())
+
+        # ...and those a session still shows while its next run is in progress.
+        for held in self._held_files_by_session.values():
+            file_ids.difference_update(held)
 
         return file_ids
 
@@ -205,6 +214,7 @@ class MediaFileManager:
         with self._lock:
             if session_id in self._files_by_session_and_coord:
                 del self._files_by_session_and_coord[session_id]
+            self._held_files_by_session.pop(session_id, None)
 
             # Don't immediately delete deferred callables here to avoid race conditions.
             # They will be cleaned up by remove_orphaned_deferred_callables() which
@@ -213,6 +223,36 @@ class MediaFileManager:
         _LOGGER.debug(
             "Sessions still active: %r", self._files_by_session_and_coord.keys()
         )
+
+    def start_run_refs(self, session_id: str | None = None) -> None:
+        """Start a script run: the session re-registers the files it uses.
+
+        The files the session used so far are held until ``finish_run_refs``, so a
+        cleanup from another session meanwhile keeps the ones still on screen. A run
+        stopped for a rerun never finishes, so the next run adds to what is held.
+
+        Safe to call from any thread.
+        """
+        if session_id is None:
+            session_id = _get_session_id()
+
+        with self._lock:
+            held = self._held_files_by_session.setdefault(session_id, set())
+            held.update(self._files_by_session_and_coord.pop(session_id, {}).values())
+
+    def finish_run_refs(self, session_id: str | None = None) -> None:
+        """Finish a completed script run: release the files held from earlier runs.
+
+        Files the run did not re-register become orphans for
+        ``remove_orphaned_files``.
+
+        Safe to call from any thread.
+        """
+        if session_id is None:
+            session_id = _get_session_id()
+
+        with self._lock:
+            self._held_files_by_session.pop(session_id, None)
 
         _LOGGER.debug(
             "Files: %s; Sessions with files: %s",
