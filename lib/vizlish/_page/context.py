@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
+from vizlish._page import facets as facets_
 from vizlish._page.sources import (
     ColormapSource,
     LabelsSource,
@@ -24,14 +25,17 @@ if TYPE_CHECKING:
 _S = TypeVar("_S")
 
 
-def view_key(name: str) -> str:
-    """The widget key of the view called ``name`` (stable when views are reordered)."""
-    return f"vz_view_{name}"
+def view_key(name: str, copy: str = "") -> str:
+    """The widget key of the view called ``name`` (stable when views are reordered).
+
+    ``copy`` tells apart the side-by-side copies of one view, like ``sex=male``.
+    """
+    return f"vz_view_{name}" + (f"@{copy}" if copy else "")
 
 
-def selection_key(name: str) -> str:
+def selection_key(name: str, copy: str = "") -> str:
     """The ``st.session_state`` key holding the label selected in the viewer ``name``."""
-    return f"vz_selected_{name}"
+    return f"vz_selected_{name}" + (f"@{copy}" if copy else "")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,31 +48,37 @@ class Context:
     views: dict[str, Any] = dataclasses.field(default_factory=dict)
     # The spec's layout rows, so a view knows whether it shares its row.
     layout: tuple[Any, ...] = ()
+    # For each facet, the value this view is drawn for; `path` fills `{name}` from it.
+    choice: dict[str, str] = dataclasses.field(default_factory=dict)
+    # "sex=male" for one side-by-side copy; keeps the copies' widget keys apart.
+    copy: str = ""
+    # How many side-by-side copies share this view's cell.
+    split: int = 1
 
     def row_width(self, view_name: str) -> int:
         """How many columns the layout row of ``view_name`` has; 1 without a layout.
 
         A cell is a view name or a stack of names; a stacked view is as narrow as
-        its column.
+        its column. Side-by-side copies of a facet split the column further.
         """
         for row in self.layout:
             for cell in row.columns:
                 if view_name == cell or (
                     not isinstance(cell, str) and view_name in cell
                 ):
-                    return len(row.columns)
-        return 1
+                    return len(row.columns) * self.split
+        return self.split
 
     def path(self, rel: str) -> Path:
-        """A file inside the study folder."""
+        """A file inside the study folder, with ``{facet}`` filled from the current choice."""
         try:
-            return resolve(self.root, rel)
+            return resolve(self.root, facets_.fill(rel, self.choice))
         except ValueError as exc:
             raise StreamlitAPIException(str(exc), error_id="page-path-invalid") from exc
 
     def selected(self, view_name: str) -> int | None:
         """The label id selected in the viewer ``view_name`` (dropdown or click), or ``None``."""
-        return st.session_state.get(selection_key(view_name))
+        return st.session_state.get(selection_key(view_name, self.copy))
 
     def _source(self, name: str, kind: type[_S]) -> _S:
         source = self.sources[name]

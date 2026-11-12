@@ -136,7 +136,13 @@ def _build_tagged(members: list[Any], value: Any, path: str, errors: list[str]) 
 
 def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
     shorthand = getattr(cls, "shorthand", None)
-    if isinstance(value, str) and shorthand:
+    if shorthand and (
+        isinstance(value, str)
+        or (
+            isinstance(value, list)
+            and get_origin(typing.get_type_hints(cls)[shorthand]) is tuple
+        )
+    ):
         value = {shorthand: value}
     if not isinstance(value, dict):
         errors.append(f"{path}: expected a mapping of options, got {value!r}")

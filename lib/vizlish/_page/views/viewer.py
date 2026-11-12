@@ -284,13 +284,13 @@ def render(view: Model, ctx: Context, name: str) -> None:
     """Draw the viewer, preceded by its switches and the shown layer's dropdown.
 
     Whenever the selection changes (dropdown or click) its label id is stored under
-    ``selection_key(name)``, which is what ``ctx.selected(name)`` reads. The shown
+    ``selection_key(name, ctx.copy)``, which is what ``ctx.selected(name)`` reads. The shown
     layer's ``contents`` for the selected label are drawn under the viewer, unless a
     ``panel`` view shows them elsewhere. ``hover: contents`` also shows them in the
     popup, or ``hover_contents`` instead when given. ``hover: none`` opens no popup.
     """
-    key = view_key(name)
-    chosen = selection_key(name)
+    key = view_key(name, ctx.copy)
+    chosen = selection_key(name, ctx.copy)
     image = ctx.volume(view.image)
     selected = None
     all_layers = layers_.of(view)
@@ -308,7 +308,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
 
     if view.title:
         st.subheader(view.title)
-    layer = _switch_layer(all_layers, layers_.switch_key(name), ctx, on_layer)
+    layer = _switch_layer(all_layers, layers_.switch_key(name, ctx.copy), ctx, on_layer)
     map_name = _switch_map(view.map, f"{key}_map", ctx)
     overlay, names = ctx.labels(layer.labels) if layer else (None, {})
     by_name = {label_name: label for label, label_name in names.items()}

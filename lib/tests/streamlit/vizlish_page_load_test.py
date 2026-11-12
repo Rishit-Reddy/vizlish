@@ -103,7 +103,10 @@ _README_MISTAKES = [
         {"vizlish": 1, "page": {"title": "T", "summary": "x" * 201}},
     ),
     (
-        "signals: not supported yet; this version reads only `vizlish`, `page`, `sources`, `views` and `layout`",
+        (
+            "signals: not supported yet; this version reads only `vizlish`, `page`, "
+            "`facets`, `sources`, `views` and `layout`"
+        ),
         {"vizlish": 1, "page": {"title": "T"}, "signals": {"a": 1}},
     ),
 ]

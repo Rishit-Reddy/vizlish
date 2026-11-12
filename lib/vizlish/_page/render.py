@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import dataclasses
+from typing import TYPE_CHECKING, Any
 
 import streamlit as st
-from vizlish._page import layout
+from vizlish._page import facets, layout
 from vizlish._page.context import Context
 from vizlish._page.views import REGISTRY
 
@@ -79,6 +80,30 @@ def _heading(page: Page) -> None:
         st.markdown(page.summary)
 
 
+def _side_by_side(
+    view: Any,
+    module: Any,
+    ctx: Context,
+    name: str,
+    facet_name: str,
+    facet: facets.Facet,
+) -> None:
+    """Draw the view once per value of the compared facet, in columns.
+
+    Each copy gets its own widget keys, so picking in one leaves the others alone.
+    """
+    for column, value in zip(st.columns(len(facet.values)), facet.values, strict=True):
+        with column:
+            st.markdown(f"**{facets.label(facet_name)}: {value}**")
+            copy = dataclasses.replace(
+                ctx,
+                choice={**ctx.choice, facet_name: value},
+                copy=f"{facet_name}={value}",
+                split=len(facet.values),
+            )
+            module.render(view, copy, name)
+
+
 def render(spec: Spec, *, page_config: bool = True) -> None:
     """Draw a page from a checked spec: title, subtitle, summary, the credits drawer and then the views.
 
@@ -98,6 +123,9 @@ def render(spec: Spec, *, page_config: bool = True) -> None:
     The views are placed in the rows and columns of ``layout``, or stacked in the
     order written when the spec has no ``layout``.
 
+    A picker is drawn above the views for each facet that has a choice. A view that
+    uses the facet with ``compare: true`` is drawn once per value, side by side.
+
     Examples
     --------
     >>> import vizlish as vz
@@ -111,11 +139,18 @@ def render(spec: Spec, *, page_config: bool = True) -> None:
     _heading(page)
     if page.credits:
         _credits(page.credits)
-    ctx = Context(spec.root, spec.sources, spec.views, spec.layout)
+    choice = facets.pickers(spec.facets)
+    ctx = Context(spec.root, spec.sources, spec.views, spec.layout, choice)
+    side = facets.compared(spec.facets)
+    uses = {name: facets.used_by(name, spec.views, spec.sources) for name in spec.views}
 
     def draw(name: str) -> None:
         view = spec.views[name]
-        REGISTRY[view.type].render(view, ctx, name)
+        module = REGISTRY[view.type]
+        if side is None or side[0] not in uses[name]:
+            module.render(view, ctx, name)
+        else:
+            _side_by_side(view, module, ctx, name, *side)
 
     if spec.layout:
         layout.place(spec.layout, draw)
