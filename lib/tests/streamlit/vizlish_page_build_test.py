@@ -27,6 +27,13 @@ class _Item:
 
 
 @dataclasses.dataclass(frozen=True)
+class _Choices:
+    values: tuple[str, ...]
+
+    shorthand: ClassVar[str] = "values"
+
+
+@dataclasses.dataclass(frozen=True)
 class _Colours:
     color: str | None = None
 
@@ -66,6 +73,20 @@ def test_a_bare_string_fills_the_shorthand_field() -> None:
     assert errors == []
     assert [i.name for i in root.items] == ["a", "b"]
     assert root.one == _Item("c")
+
+
+def test_a_bare_list_fills_a_list_shorthand_field() -> None:
+    """A model whose shorthand field is a list accepts a bare list for it."""
+    errors: list[str] = []
+    assert build(_Choices, ["a", "b"], "c", errors) == _Choices(("a", "b"))
+    assert build(_Choices, {"values": ["a"]}, "c", errors) == _Choices(("a",))
+    assert errors == []
+
+
+def test_a_bare_list_is_not_a_text_shorthand() -> None:
+    """Where the shorthand field is text, a bare list is still the wrong shape."""
+    _, errors = _built({"one": ["a"]})
+    assert errors == ["one: expected a mapping of options, got ['a']"]
 
 
 def test_an_empty_optional_part_is_left_as_none() -> None:

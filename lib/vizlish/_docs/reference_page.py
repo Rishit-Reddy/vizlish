@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import typing
+from typing import get_origin
 
 import streamlit as st
 from vizlish._docs import reference, schema
@@ -31,6 +33,14 @@ def _notes(model: reference.ModelDoc) -> str:
         notes.append(
             f"A bare list stands for `{model.shorthand}`: "
             f"`- [a, b]` means `- {{{model.shorthand}: [a, b]}}`."
+        )
+    elif (
+        model.shorthand
+        and get_origin(typing.get_type_hints(model.cls)[model.shorthand]) is tuple
+    ):
+        notes.append(
+            f"A bare list stands for `{model.shorthand}`: "
+            f"`name: [a, b]` means `name: {{{model.shorthand}: [a, b]}}`."
         )
     elif model.shorthand:
         notes.append(
