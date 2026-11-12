@@ -168,9 +168,16 @@ def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
             )
             errors.append(f"{_join(path, key)}: unknown key; {hint}")
     kwargs = {}
+    as_text = getattr(cls, "whole_numbers_as_text", ())
     for name, field in fields.items():
         if name in value:
-            kwargs[name] = build(hints[name], value[name], _join(path, name), errors)
+            given = value[name]
+            if name in as_text and isinstance(given, list):
+                given = [
+                    str(v) if isinstance(v, int) and not isinstance(v, bool) else v
+                    for v in given
+                ]
+            kwargs[name] = build(hints[name], given, _join(path, name), errors)
         elif (
             field.default is dataclasses.MISSING
             and field.default_factory is dataclasses.MISSING

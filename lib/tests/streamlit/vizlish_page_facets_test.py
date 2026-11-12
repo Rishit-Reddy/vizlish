@@ -116,6 +116,31 @@ def test_the_long_form_takes_values_and_compare(study: Path) -> None:
     assert facets.compared(spec.facets) == ("sex", spec.facets["sex"])
 
 
+@pytest.mark.parametrize("form", ["[100, 1000]", "{values: [100, 1000]}"])
+def test_whole_numbers_in_a_facet_are_read_as_text(tmp_path: Path, form: str) -> None:
+    """`res: [100, 1000]` fills `{res}` in a path as "100" and "1000"."""
+    for res in ("100", "1000"):
+        (tmp_path / f"anatomy_{res}.nii.gz").write_bytes(b"nifti")
+    file = tmp_path / "study.yaml"
+    file.write_text(
+        "vizlish: 1\npage: {title: T}\n"
+        f"facets:\n  res: {form}\n"
+        'sources:\n  anatomy: {kind: volume, path: "anatomy_{res}.nii.gz"}\n'
+        "views:\n  scan: {type: viewer, image: anatomy}\n",
+        encoding="utf-8",
+    )
+    assert vz.load(file).facets["res"].values == ("100", "1000")
+
+
+@pytest.mark.parametrize("value", ["true", "1.5"])
+def test_booleans_and_decimals_are_still_not_facet_values(
+    study: Path, value: str
+) -> None:
+    text = _STUDY.replace("model: [m1, m2]", f"model: [{value}, m2]")
+    (study.parent / "study.yaml").write_text(text, encoding="utf-8")
+    assert "facets.model.values[0]: expected text" in _problems(study)
+
+
 def test_a_study_without_facets_has_none(study: Path) -> None:
     """Without `facets:` nothing is split and `compared` finds nothing."""
     text = _STUDY.replace("facets:\n" + _FACETS_BLOCK, "")

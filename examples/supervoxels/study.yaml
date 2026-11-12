@@ -1,0 +1,33 @@
+vizlish: 1
+page:
+  title: {text: Supervoxels, icon: "🧊"}
+  subtitle: Synthetic phantom with made-up betas
+  summary: Pick the resolution above the scan, then hover or click a supervoxel. Every number is made up.
+
+facets:
+  res: [100, 1000, 20000]   # a picker; whole numbers are read as text
+
+sources:
+  anatomy: {kind: volume, path: Volumes/anatomy.nii.gz}
+  supervoxels:
+    kind: labels
+    path: "Volumes/sv_{res}.nii.gz"
+    names: "Organwise_Data/sv_{res}.txt"
+  main: {kind: map, path: "Maps/sv_main_{res}.nii.gz", nodata: -9999, label: "Main value (Volume - Lean beta)"}
+  beta: {kind: colormap, path: Colour_maps/beta.txt}
+  results: {kind: table, path: "Organwise_Data/sv_results_{res}.txt"}
+
+views:
+  scan:
+    type: viewer
+    image: anatomy
+    labels: supervoxels
+    map: main
+    colormap: beta
+    hover: contents
+    contents:
+      - {type: values, source: results, by: map, columns: [beta, p]}
+  details: {type: panel, of: scan, empty: Click a supervoxel.}
+
+layout:
+  - {columns: [scan, details], widths: [2, 1]}

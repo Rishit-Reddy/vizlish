@@ -363,7 +363,7 @@ def test_hover_buckets_survive_sessions_writing_the_same_bucket_at_once(
     def write() -> None:
         start.wait()
         try:
-            results.append(_viewer._hover_buckets(details))
+            results.append(_viewer.hover_buckets(details))
         except BaseException as exc:
             errors.append(exc)
 
@@ -385,6 +385,26 @@ def test_hover_dir_is_private_to_the_server_user() -> None:
     assert folder.is_dir()
     assert stat.S_IMODE(folder.stat().st_mode) == 0o700
     assert _viewer._hover_dir() == folder
+
+
+def test_viewer_sends_the_label_ids_sorted_or_none(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    vz.viewer(volume, key="v")
+    assert mounted["data"]["label_ids"] is None
+    vz.viewer(volume, label_ids=[5, 1, 3], key="v")
+    assert mounted["data"]["label_ids"] == [1, 3, 5]
+
+
+def test_viewer_takes_a_prebuilt_hover_index_but_not_with_details(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    details = {1: {"name": "Spleen"}}
+    index = _viewer.hover_buckets(details)
+    vz.viewer(volume, hover_index=index, key="v")
+    assert mounted["data"]["hover"] == index
+    with pytest.raises(StreamlitAPIException, match="details or hover_index"):
+        vz.viewer(volume, details=details, hover_index=index, key="v")
 
 
 def test_viewer_without_details_sends_no_hover(

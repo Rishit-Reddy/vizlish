@@ -39,24 +39,30 @@ def ellipsoid(grid: tuple[np.ndarray, ...], centre: tuple, radii: tuple) -> np.n
     return sum(scaled) < 1
 
 
-def make_phantom(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+def make_phantom(
+    rng: np.random.Generator, shape: tuple[int, int, int] = SHAPE
+) -> tuple[np.ndarray, np.ndarray]:
     """Return a float32 anatomy image and a uint8 organ label mask on the same grid."""
-    axes = [np.linspace(-1, 1, n, dtype=np.float32) for n in SHAPE]
+    axes = [np.linspace(-1, 1, n, dtype=np.float32) for n in shape]
     grid = np.meshgrid(*axes, indexing="ij")
     body = ellipsoid(grid, (0, 0, 0), (0.7, 0.5, 0.95))
     image = np.where(body, 100.0, 0.0).astype(np.float32)
-    labels = np.zeros(SHAPE, dtype=np.uint8)
+    labels = np.zeros(shape, dtype=np.uint8)
     for organ_id, _, centre, radii, brightness in ORGANS:
         inside = ellipsoid(grid, centre, radii) & body
         labels[inside] = organ_id
         image[inside] = brightness * (1 + rng.normal(0, 0.03))
-    noise = rng.normal(0, 4, SHAPE).astype(np.float32)
+    noise = rng.normal(0, 4, shape).astype(np.float32)
     return np.clip(image + noise, 0, None), labels
 
 
 def write_nifti(path: Path, array: np.ndarray) -> None:
     """Write a 3D array as gzipped NIfTI-1 with 2 mm voxels (x is the fastest axis)."""
-    code, bits = {np.dtype("uint8"): (2, 8), np.dtype("float32"): (16, 32)}[array.dtype]
+    code, bits = {
+        np.dtype("uint8"): (2, 8),
+        np.dtype("int16"): (4, 16),
+        np.dtype("float32"): (16, 32),
+    }[array.dtype]
     header = bytearray(352)
     struct.pack_into("<i", header, 0, 348)
     struct.pack_into("<8h", header, 40, 3, *array.shape, 1, 1, 1, 1)

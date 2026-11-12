@@ -165,6 +165,36 @@ Without `layout:` the views are stacked top to bottom in the order written. With
    with no facet (did you mean), a value with no file (the missing combinations are
    listed), `compare` on more than one facet. `examples/facets/` is a 2 x 2 study.
 
+8. **Supervoxels are a resolution facet and a `values` block.** Study 4 has the same
+   label map at several resolutions. Make the resolution a facet and put it in the
+   labels, names, map and results paths; whole numbers are read as text:
+
+   ```yaml
+   facets:
+     res: [100, 1000, 20000]
+   sources:
+     supervoxels: {kind: labels, path: "Volumes/sv_{res}.nii.gz", names: "Organwise_Data/sv_{res}.txt"}
+     results: {kind: table, path: "Organwise_Data/sv_results_{res}.txt"}
+   views:
+     scan:
+       type: viewer
+       image: anatomy
+       labels: supervoxels
+       map: main
+       hover: contents
+       contents:
+         - {type: values, source: results, by: map, columns: [beta, p]}
+   ```
+
+   `values` reads a long table (one row per label and map, keyed by the label id) and
+   shows one row per map: a Map | beta | p table in the popup and on the page.
+   Picking another resolution clears the selected label, since the numbering differs.
+   The names table's ids are sent to the browser, so it does not read the whole label
+   volume on load. List every label of the volume in the names table: a label missing from it is not
+   known to the viewer, so how it is drawn and whether it hides when another label is
+   selected is not defined.
+   `examples/supervoxels/` is the synthetic 100 / 1,000 / 20,000 study, with measured times.
+
 ## Data conventions
 
 - The **lab's own layout** is the convention (their Nov 2026 data-structure slide):
@@ -172,6 +202,9 @@ Without `layout:` the views are stacked top to bottom in the order written. With
   `examples/gwas/` mirrors it with made-up data.
 - Paths are relative to `study.yaml` and must stay inside the study folder. Quote a path that contains `{...}`.
 - Text tables: header row, tab-separated (comma and semicolon also detected).
+- Long results table (the `values` block): `id`, `map`, `beta`, `p`, one row per label and map,
+  in the order the rows should show. This is a default, not the lab's layout (see the open
+  questions); the block's `by` and `columns` name other columns.
 - Scans are NIfTI (`.nii`, `.nii.gz`) or NRRD (`.nrrd`). The server converts an NRRD to NIfTI the first
   time it is shown and keeps the copy until the file changes. Its space directions and origin are kept, so an
   NRRD template overlays a NIfTI mask of the same scan. Supported: one 3D volume with its data in the same
@@ -208,6 +241,7 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | NRRD volumes (#36) | `kind: volume` or `labels` with a `.nrrd` path, converted to NIfTI on the server |
 | Coloured result maps (#32) | `kind: map` + `kind: colormap` sources, a viewer's `map:`, `opacity`, `legend`, value on hover, labels as the map's regions (`examples/t2d_voxel/`) |
 | Facets (#33) | `facets:` with `{sex}`, `{model}` in paths, pickers, one facet drawn side by side (`examples/facets/`) |
+| Supervoxels (#35) | `res` facet over 100 / 1,000 / 20,000 label maps, `values` block (every map's beta/p in a table), label ids from Python (`examples/supervoxels/`) |
 | Layer switch (#32) | `layers:` with its own dropdown, hover and contents per mask, and `map:` as a list; switches named by `title:` |
 
 **Next**, each independent of the others:
@@ -217,7 +251,6 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | Faster layer switch | Load only the new layer, not the scan again |
 | C. Hover and click modes (#30) | `click: popup \| panel \| none` (`hover: none \| name \| contents` is built) |
 | Charts (#34) | Forest and line (age curves) from a long table (study 2) |
-| Supervoxels (#35) | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |
 | Python hook (#41) | `@vz.view("forest")` / `@vz.source("fn")` referenced by name from YAML |
 
 Not planned now: static export, linked viewports, data reshaping inside YAML,
@@ -228,3 +261,5 @@ loops or conditions in YAML (that is what the Python hook is for).
 - Exact formats of `Organ_Mask_Names.txt`, `GWAS_links.txt`, `MVMR_T2D.txt` and the colour-map `.txt` files.
 - Label count (0-72?), and whether the NRRD templates share the masks' grid.
 - Folder layouts for the T2D, voxel-wise and supervoxel studies (the slide covers GWAS only).
+- The supervoxel results table: one long table (`id, map, beta, p`) as in `examples/supervoxels/`, or
+  one wide table per map, and the real column names (#39).

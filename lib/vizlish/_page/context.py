@@ -17,7 +17,7 @@ from vizlish._page.sources import (
     VolumeSource,
     resolve,
 )
-from vizlish._page.tables import by_id, read_table
+from vizlish._page.tables import index_by_id, index_grouped
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,6 +54,8 @@ class Context:
     copy: str = ""
     # How many side-by-side copies share this view's cell.
     split: int = 1
+    # The spec's facets, so a check can expand a path over every value.
+    facets: dict[str, facets_.Facet] = dataclasses.field(default_factory=dict)
 
     def row_width(self, view_name: str) -> int:
         """How many columns the layout row of ``view_name`` has; 1 without a layout.
@@ -95,7 +97,7 @@ class Context:
         source = self._source(name, LabelsSource)
         names: dict[int, str] = {}
         if source.names:
-            rows = by_id(read_table(self.path(source.names)))
+            rows = index_by_id(self.path(source.names))
             names = {i: row.get("name", "") for i, row in rows.items() if i != 0}
         return self.path(source.path), names
 
@@ -110,4 +112,9 @@ class Context:
     def table(self, name: str) -> dict[int, dict[str, str]]:
         """The rows of a table source, by label id."""
         source = self._source(name, TableSource)
-        return by_id(read_table(self.path(source.path)), source.key)
+        return index_by_id(self.path(source.path), source.key)
+
+    def table_groups(self, name: str) -> dict[int, list[dict[str, str]]]:
+        """All rows of a long table source, by label id, each group in file order."""
+        source = self._source(name, TableSource)
+        return index_grouped(self.path(source.path), source.key)

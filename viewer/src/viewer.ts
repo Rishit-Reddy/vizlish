@@ -3,7 +3,7 @@
 //
 //   cornerstone.ts  one-time setup, tool group, volume loading
 //   views.ts        axial / coronal / sagittal viewports, sliders, layout
-//   labels.ts       the label overlay: scan, locate, visibility, hover details
+//   labels.ts       the label overlay: label list, locate, visibility, hover details
 //   heatmap.ts      the heatmap overlay: colour map, opacity, legend
 //   popup.ts        the hover popup; blocks/ draws each block type in it
 //   pointer.ts      hover and click on a viewport
@@ -271,7 +271,7 @@ export default function (component: Component) {
       // Let the browser paint the message before the scan blocks it.
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
       if (disposed) return
-      await labels.attach(mask as Types.IImageVolume, labelName, isHeatmap)
+      await labels.attach(mask as Types.IImageVolume, labelName, isHeatmap, data.label_ids)
     }
 
     await Promise.all(alsoLoading)
