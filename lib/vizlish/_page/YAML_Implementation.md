@@ -94,6 +94,11 @@ Without `layout:` the views are stacked top to bottom in the order written. With
 5. **`hover:` sets the popup** on any viewer: `name` (the default) shows the name
    (and the value over a map), `contents` adds the label's contents, and `none` shows
    no popup. The contents always show under the viewer too, after a click or pick.
+   `click:` sets what a click does: left out, it selects the label; `popup` also pins
+   the contents in a popup at the click (x button, Escape or a click elsewhere closes
+   it); `panel` is the same as left out but checked to have a panel view; `none`
+   selects nothing. `highlight: true` draws the hovered label bright and dims the
+   others (labels over the image, not a `map`).
    `hover_contents:` gives the popup its own blocks, so it can show less than the page:
 
    ```yaml
@@ -105,7 +110,7 @@ Without `layout:` the views are stacked top to bottom in the order written. With
      - {type: rows, source: mvmr, columns: [MR, p]}
    ```
 6. **Several layers in one viewer.** `layers:` lists labels sources, each with its
-   own `dropdown`, `dropdown_label`, `hover`, `hover_contents` and `contents` (the same
+   own `dropdown`, `dropdown_label`, `hover`, `hover_contents`, `click` and `contents` (the same
    keys a viewer has with one `labels:`). A switch above the viewer picks the layer,
    named by each source's `title:`; switching clears the selection and reloads the
    viewer. A panel shows the shown layer's contents. `hover_also:` names other masks
@@ -179,6 +184,7 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
 | NRRD volumes (#36) | `kind: volume` or `labels` with a `.nrrd` path, converted to NIfTI on the server |
 | Coloured result maps (#32) | `kind: map` + `kind: colormap` sources, a viewer's `map:`, `opacity`, `legend`, value on hover, labels as the map's regions (`examples/t2d_voxel/`) |
+| C. Hover and click modes (#30) | `hover: none \| name \| contents`, `click: popup \| panel \| none`, `highlight: true` |
 | Layer switch (#32) | `layers:` with its own dropdown, hover and contents per mask, and `map:` as a list; switches named by `title:` |
 
 **Next**, each independent of the others:
@@ -186,7 +192,6 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | Item | Adds |
 |---|---|
 | Faster layer switch | Load only the new layer, not the scan again |
-| C. Hover and click modes (#30) | `click: popup \| panel \| none` (`hover: none \| name \| contents` is built) |
 | Facets (#33) | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts (#34) | Forest and line (age curves) from a long table (study 2) |
 | Supervoxels (#35) | Every map's beta/p in one popup, resolution switch (study 4); 20k labels already stay quick |
