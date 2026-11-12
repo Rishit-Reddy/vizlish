@@ -1,4 +1,4 @@
-"""Tests for the field types ``build`` reads beyond text: numbers, flags, mappings, tagged unions."""
+"""Tests for the field types ``build`` reads beyond text: numbers, flags, mappings, unions."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ class _Shapes:
     by_name: dict[str, _Circle | _Square] = dataclasses.field(default_factory=dict)
     list_: tuple[_Circle | _Square, ...] = ()
     maybe: _Circle | _Square | None = None
+    names: tuple[str, ...] | dict[str, str] = ()
 
 
 def _build(data: object) -> tuple[object, list[str]]:
@@ -92,6 +93,22 @@ def test_a_bad_tag_lists_the_choices_and_a_near_match(
 def test_the_chosen_class_still_checks_its_own_keys() -> None:
     _, errors = _build({"maybe": {"type": "square", "radus": 1}})
     assert errors == ["maybe.radus: unknown key; allowed keys: type, side"]
+
+
+def test_a_list_or_mapping_union_follows_the_yaml_value() -> None:
+    shape, errors = _build({"names": ["a", "b"]})
+    assert not errors
+    assert shape.names == ("a", "b")
+    shape, errors = _build({"names": {"a": "Alpha"}})
+    assert not errors
+    assert shape.names == {"a": "Alpha"}
+
+
+def test_a_list_or_mapping_union_names_both_shapes_and_checks_the_items() -> None:
+    _, errors = _build({"names": "a"})
+    assert errors == ["names: expected a list or a mapping, got 'a'"]
+    _, errors = _build({"names": {"a": 1}})
+    assert errors == ["names.a: expected text, got 1; put it in quotes if it is text"]
 
 
 def test_an_optional_union_may_be_empty() -> None:

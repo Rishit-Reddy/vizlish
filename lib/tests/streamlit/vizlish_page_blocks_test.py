@@ -20,11 +20,15 @@ def ctx(tmp_path: Path) -> Context:
     (tmp_path / "plot_1.jpg").write_bytes(b"\xff\xd8\xff\xd9")
     (tmp_path / "links.txt").write_text("id\turl\n1\thttps://example.org/1\n2\t\n")
     (tmp_path / "mvmr.txt").write_text("id\tname\tMR\tp\n1\tLiver\t0.5\t0.01\n")
+    (tmp_path / "measured.txt").write_text(
+        "id\tvolume_ml\tmean_hu\n1\t1516.4\t118.7\n2\tNA\t-166.2\n"
+    )
     return Context(
         tmp_path,
         {
             "links": TableSource("table", "links.txt"),
             "mvmr": TableSource("table", "mvmr.txt"),
+            "measured": TableSource("table", "measured.txt"),
         },
     )
 
@@ -77,6 +81,66 @@ def test_rows_gives_label_value_pairs_for_the_chosen_columns(ctx: Context) -> No
     block = rows.Model("rows", "mvmr", ("MR", "p", "absent"))
     assert rows.to_detail(block, 1, ctx) == {"rows": [["MR", "0.5"], ["p", "0.01"]]}
     assert rows.to_detail(block, 9, ctx) is None
+
+
+def test_rows_shows_a_column_mapping_as_readable_labels_in_its_order(
+    ctx: Context,
+) -> None:
+    block = rows.Model(
+        "rows", "measured", {"mean_hu": "Mean density (HU)", "volume_ml": "Volume (mL)"}
+    )
+    assert rows.to_detail(block, 1, ctx) == {
+        "rows": [["Mean density (HU)", "118.7"], ["Volume (mL)", "1516.4"]]
+    }
+
+
+def test_rows_formats_numbers_and_leaves_other_text_alone(ctx: Context) -> None:
+    block = rows.Model(
+        "rows",
+        "measured",
+        {"volume_ml": "Volume (mL)", "mean_hu": "Mean HU"},
+        {"volume_ml": "{:,.0f}"},
+    )
+    assert rows.to_detail(block, 1, ctx) == {
+        "rows": [["Volume (mL)", "1,516"], ["Mean HU", "118.7"]]
+    }
+    assert rows.to_detail(block, 2, ctx) == {
+        "rows": [["Volume (mL)", "NA"], ["Mean HU", "-166.2"]]
+    }
+
+
+def test_rows_accepts_a_format_for_a_listed_column(ctx: Context) -> None:
+    block = rows.Model("rows", "measured", ("volume_ml",), {"volume_ml": "{:.1f} mL"})
+    errors: list[str] = []
+    rows.check(block, ctx, "p", errors)
+    assert errors == []
+    assert rows.to_detail(block, 1, ctx) == {"rows": [["volume_ml", "1516.4 mL"]]}
+
+
+@pytest.mark.parametrize(
+    ("fmt", "expected"),
+    [
+        (
+            {"volum_ml": "{:.0f}"},
+            "p.format.volum_ml: 'volum_ml' is not one of the columns; did you mean 'volume_ml'?",
+        ),
+        (
+            {"volume_ml": "{:.0q}"},
+            "p.format.volume_ml: '{:.0q}' is not a number format; write one like \"{:.2f}\"",
+        ),
+        (
+            {"volume_ml": "mL"},
+            "p.format.volume_ml: 'mL' has no {} for the value; write one like \"{:.2f}\"",
+        ),
+    ],
+)
+def test_rows_reports_a_bad_format_with_its_path(
+    fmt: dict[str, str], expected: str, ctx: Context
+) -> None:
+    block = rows.Model("rows", "measured", {"volume_ml": "Volume (mL)"}, fmt)
+    errors: list[str] = []
+    rows.check(block, ctx, "p", errors)
+    assert errors == [expected]
 
 
 @pytest.mark.parametrize("module", [link, rows])

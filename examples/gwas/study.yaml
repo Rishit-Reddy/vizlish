@@ -29,7 +29,10 @@ views:
     contents:
       - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg", caption: Manhattan plot}
       - {type: image, path: "Organwise_Data/MendRand_Forest_plot_{id}.jpg", caption: Mendelian randomisation}
-      - {type: rows, source: mvmr, columns: [MR, p]}
+      - type: rows
+        source: mvmr
+        columns: {MR: MR estimate (T2D), p: p-value}
+        format: {MR: "{:.2f}", p: "{:.1e}"}
   details: {type: panel, of: scan, empty: Pick an organ or click one in the scan.}
 
 layout:

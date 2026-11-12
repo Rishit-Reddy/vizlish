@@ -41,6 +41,13 @@ def test_key_rows_use_yaml_words():
     assert keys["type"].type == "'viewer'"
 
 
+def test_a_list_or_mapping_key_names_both():
+    block = next(m for m in reference.models() if m.tag == ("type", "rows"))
+    keys = {k.key: k for k in block.keys}
+    assert keys["columns"].type == "list of text or mapping of name to text"
+    assert keys["format"].type == "mapping of name to text"
+
+
 def test_shorthand_and_aliases_are_noted():
     by_path = {m.path: m for m in reference.models()}
     assert by_path["page.title"].shorthand == "text"
