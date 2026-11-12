@@ -19,13 +19,14 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 
 | Folder / file | What it does |
 |---|---|
-| `models.py` | `Spec`: `vizlish`, `page`, `sources`, `views` (view name to view), `layout` |
+| `models.py` | `Spec`: `vizlish`, `page`, `facets`, `sources`, `views` (view name to view), `layout` |
+| `facets.py` | `facets:`: the `Facet` model, `{name}` filling (`fill`, `expand`), which facets a view uses (`used_by`), the pickers and the load checks; a leaf module the sources and context import |
 | `layout.py` | `layout:` rows: reads and checks the YAML shapes itself (not `build`), checks every view is placed once, places views with `st.columns` |
-| `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions |
+| `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions; a bare list fills a list-valued `shorthand` field (`model: [m1, m2]`) |
 | `sources.py` | `kind: volume / labels / table / map / colormap`; paths stay inside the study folder; colour map files are read at load |
 | `../_nrrd.py` | reads `.nrrd` volumes and writes the NIfTI copy `vz.viewer` serves (LPS turned into RAS, cached per server process) |
 | `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables |
-| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row); also `view_key(name)`, `selection_key(name)` |
+| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row, times `ctx.split`), `ctx.choice` (facet -> value), `ctx.copy`; also `view_key(name, copy)`, `selection_key(name, copy)` |
 | `../_docs/` | `vizlish docs`: Guide (`YAML_Implementation.md`), Reference and JSON Schema (generated from the models), Example (a live study and its mistakes), and this page |
 | `views/` | one module per `type:` of view, listed in `views/__init__.py` |
 | `blocks/` | one module per `type:` of contents block (a viewer's `contents:`), listed in `blocks/__init__.py` |
@@ -53,14 +54,17 @@ With `layout:` every view is placed exactly once; at most 4 columns a row; nothi
 than row, column, stack. A new view needs nothing for layout: it is placed by name.
 
 The widget key of a view is `vz_view_<name>`
-(`view_key(name)`), so keys survive reordering. Errors use the name:
+(`view_key(name, ctx.copy)`), so keys survive reordering. Errors use the name:
 `views.scan.contents[1].path: ...`.
 
 ## Selection: how one view reads another
 
 A viewer records the label selected in it, by dropdown or by click (with or without
-`dropdown: true`), in `st.session_state[selection_key(name)]`. `ctx.selected(view_name)`
-returns that label id, or `None`. A view's `render` gets its own name as the third
+`dropdown: true`), in `st.session_state[selection_key(name, ctx.copy)]`. `ctx.selected(view_name)`
+returns that label id, or `None`. `ctx.copy` is empty except in a side-by-side facet
+copy (`sex=male`), where it is appended to every key as `@sex=male`; build a new
+view's widget and selection keys from `view_key(name, ctx.copy)` and
+`selection_key(name, ctx.copy)`, so the copies stay apart. A view's `render` gets its own name as the third
 argument: `render(view, ctx, name)`.
 
 For another view's contents there is no `ctx.contents`. `ctx.views[name]` is the checked
@@ -100,8 +104,8 @@ gets an empty description. Add a new feature to the Example study
 ## Rules
 
 - Every check collects errors with the YAML path (`views.scan.contents[1].path: ...`); never raise on the first one.
-- Paths are relative to `study.yaml`. Use `ctx.path(...)`; never open files another way.
-- `{id}` in a per-label path is the label id; a missing per-label file skips that label.
+- Paths are relative to `study.yaml`. Use `ctx.path(...)`, which also fills facets; never open files another way.
+- `{name}` in a path is a facet, filled by `ctx.path`; `{id}` in a per-label path is the label id; a missing per-label file skips that label.
 - Only aggregates go in a study folder. Per-subject data never does.
 - Small modules, one test file per module. Run only the related tests.
 
@@ -168,6 +172,24 @@ Pictures are laid out by the layout: two side by side when the block's view has 
 layout row to itself (`ctx.row_width(name) == 1`), stacked when it shares the row, since
 it is already narrow (`panel.plots_per_row`). Tables and links stay full width in order.
 
+## Facets (built)
+
+`facets:` maps a name to a `Facet` (`facets.py`): `values` and `compare`. `render` draws a
+picker per non-compared facet (`facets.pickers`, radio key `vz_facet_<name>`) and builds
+the `Context` with the choice. `Context.path` fills `{name}` in every path, so sources,
+names files, colour maps, tables and contents pictures all follow the choice.
+`facets.used_by(view, views, sources)` finds the facets a view shows, following source
+names and a panel's `of`. For the compared facet `render._side_by_side` draws a view once
+per value with `dataclasses.replace(ctx, choice=..., copy="sex=male", split=n)`.
+`split` widens `ctx.row_width`, so pictures stack in the narrow copies.
+
+Load checks (`facets.check`, `facets.check_paths`, `sources.check_sources`): a `{name}`
+that is no facet, `{id}` in a source path, `compare` on more than one facet, a facet
+named `id`, and the combinations that have no file. A literal `{word}` in a file name
+cannot be written. Tests: `vizlish_page_facets_test.py`; example: `examples/facets/`.
+For #35: a facet inside `labels: {path, names}` already works; clearing the selection
+when such a facet changes (as `on_layer` does for a layer) is open.
+
 ## Open work (built on this foundation)
 
 D (orientations) is built: a viewer's `orientations` and `start` pass through `vz.viewer`
@@ -184,7 +206,6 @@ to `viewer/src/views.ts`; C adds its parameters next to them.
 ### Other open items
 
 - A faster layer switch: load only the new layer, not the scan again.
-- Facets: `{sex}` in paths, pickers, side by side (#33).
 - Forest and line charts from a long table (#34).
 - Supervoxels: one popup with every map's beta/p (#35). Popup details already load per label
   on hover, so 20k labels stay quick (`examples/support/supervoxel_stress`).
