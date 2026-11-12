@@ -4,7 +4,8 @@ The organ page of `../T2D_organ.py`, described only by `study.yaml`: a male and 
 female CT side by side, each with its organ segmentation and an organ dropdown.
 Picking or clicking an organ shows, below that scan, its measurements, synthetic
 type 2 diabetes odds ratios, a forest plot across the adjustment models, and a
-synthetic Manhattan plot. Hovering shows the organ's name and measurements.
+synthetic Manhattan plot. Hovering shows the organ's name; a click pins its measurements and plots in a popup
+(`click: popup`).
 
 Below the scans, each sex gets a synthetic curve of the selected organ's mean volume by
 age (controls and T2D, with a shaded band) and a forest plot of every organ's T2D odds

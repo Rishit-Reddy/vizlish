@@ -985,3 +985,151 @@ def test_details_that_look_for_a_file_per_label_are_built_on_every_run(
     assert len(built) == 2
     assert calls[-1]["hover_index"] is None
     assert calls[-1]["details"] is not None
+
+
+def _with_scan_keys(study: Path, keys: str) -> None:
+    """Add `keys` (YAML lines, 4-space indented) to the scan viewer."""
+    study.write_text(
+        _STUDY.replace("    dropdown: true\n", f"    dropdown: true\n{keys}"),
+        encoding="utf-8",
+    )
+
+
+def test_by_default_a_click_selects_and_pins_nothing(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    app = _run(study)
+    assert not app.exception
+    (call,) = calls
+    assert call["click_details"] is None
+    assert call["click_selects"] is True
+    assert call["highlight"] is False
+
+
+def test_click_popup_sends_the_contents_for_the_pinned_popup(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    _with_scan_keys(study, "    click: popup\n")
+    study.write_text(
+        study.read_text(encoding="utf-8").replace("hover: contents", "hover: name"),
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert not app.exception
+    (call,) = calls
+    assert call["details"] is None
+    assert call["click_selects"] is True
+    assert call["click_details"][1]["rows"] == [["MR", "0.5"], ["p", "0.01"]]
+    assert call["click_details"][2] == {"name": "Spleen"}
+
+
+def test_click_none_selects_nothing(
+    study: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With `click: none` the viewer is told not to select, and a click is ignored."""
+    _with_scan_keys(study, "    click: none\n")
+    # Liver's plot is a stub file, not a picture; keep the contents to its rows.
+    study.write_text(
+        "".join(
+            line
+            for line in study.read_text(encoding="utf-8").splitlines(keepends=True)
+            if "type: image" not in line
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_viewer, "viewer", _viewer.viewer)  # restored after the test
+    script = _CLICKING.replace("LABEL", "2").replace("FILE", repr(str(study)))
+    script = script.replace(
+        "    st.button(",
+        "    st.session_state['seen'] = kwargs['click_selects']\n    st.button(",
+    )
+    app = AppTest.from_string(script, default_timeout=30).run()
+    app.selectbox[0].select("Liver").run()
+    app.button[0].click().run()
+    assert not app.exception
+    assert app.session_state["seen"] is False
+    assert app.selectbox[0].value == "Liver"
+
+
+def test_click_panel_with_a_panel_view_loads(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    _with_scan_keys(study, "    click: panel\n")
+    study.write_text(
+        study.read_text(encoding="utf-8") + "  details: {type: panel, of: scan}\n",
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["click_details"] is None
+    assert calls[-1]["click_selects"] is True
+
+
+@pytest.mark.parametrize(
+    ("keys", "problem"),
+    [
+        (
+            "    click: panel\n",
+            "views.scan.click: 'panel' needs a view with `type: panel` and `of: scan`",
+        ),
+        ("    click: pop\n", "did you mean 'popup'?"),
+    ],
+)
+def test_click_mistakes_are_named(study: Path, keys: str, problem: str) -> None:
+    _with_scan_keys(study, keys)
+    assert problem in _problems(study)
+
+
+def test_click_popup_needs_contents(study: Path) -> None:
+    text = _STUDY.split("    contents:", 1)[0].replace("hover: contents", "hover: name")
+    study.write_text(text + "    click: popup\n", encoding="utf-8")
+    assert "views.scan.click: 'popup' needs `contents` to show" in _problems(study)
+
+
+def test_click_belongs_in_each_layer(study: Path, calls: list[dict[str, Any]]) -> None:
+    _with_layers(study)
+    text = study.read_text(encoding="utf-8")
+    study.write_text(
+        text.replace("    layers:\n", "    click: none\n    layers:\n", 1),
+        encoding="utf-8",
+    )
+    assert "views.scan.click: with `layers`, set this in each layer" in _problems(study)
+    study.write_text(
+        text.replace(
+            "        dropdown_label: Tissue\n",
+            "        dropdown_label: Tissue\n        click: none\n",
+        ),
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["click_selects"] is True
+    app.radio[0].set_value("tissues").run()
+    assert calls[-1]["click_selects"] is False
+
+
+def test_highlight_reaches_the_viewer(study: Path, calls: list[dict[str, Any]]) -> None:
+    _with_scan_keys(study, "    highlight: true\n")
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["highlight"] is True
+
+
+def test_highlight_needs_labels(study: Path) -> None:
+    study.write_text(
+        _STUDY.split("    labels: organs\n", 1)[0] + "    highlight: true\n",
+        encoding="utf-8",
+    )
+    assert "views.scan.highlight: needs `labels` or `layers`" in _problems(study)
+
+
+def test_highlight_is_refused_with_a_map(map_study: Path) -> None:
+    _map_with_regions(map_study)
+    map_study.write_text(
+        map_study.read_text(encoding="utf-8").replace(
+            "    dropdown: true\n", "    dropdown: true\n    highlight: true\n"
+        ),
+        encoding="utf-8",
+    )
+    problem = _problems(map_study)
+    assert "views.male.highlight: only for labels drawn over the image" in problem

@@ -35,11 +35,13 @@ views:
   scan:
     type: viewer
     image: anatomy
+    highlight: true             # the hovered organ is bright, the others dim
     layers:                     # a "Layer" switch above the viewer
       - labels: organs
         dropdown: true
         dropdown_label: Organ
         hover: contents
+        click: popup                # a click pins the contents by the pointer
         hover_contents:
           - {type: rows, source: results, columns: [p]}
         contents:

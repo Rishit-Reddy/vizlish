@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { hoverContent, placePopup, popupContent, popupHtml, popupMaxWidth, withDetails, withRows } from "./popup"
+import { hoverContent, pinAfterClick, placePopup, popupContent, popupHtml, popupMaxWidth, withDetails, withRows } from "./popup"
 
 describe("popupHtml", () => {
   it("shows the name, the rows, then each block in order", () => {
@@ -179,5 +179,24 @@ describe("withRows with blocks", () => {
       blocks: [plot],
     })
     expect(withRows(undefined, [], [plot])).toEqual({ name: "", rows: [], blocks: [plot] })
+  })
+})
+
+describe("pinAfterClick", () => {
+  it("pins the clicked label", () => {
+    expect(pinAfterClick(null, 5)).toBe(5)
+  })
+
+  it("unpins on a click on the pinned label", () => {
+    expect(pinAfterClick(5, 5)).toBeNull()
+  })
+
+  it("unpins on a click on the background", () => {
+    expect(pinAfterClick(5, 0)).toBeNull()
+    expect(pinAfterClick(5, undefined)).toBeNull()
+  })
+
+  it("switches to another label", () => {
+    expect(pinAfterClick(5, 7)).toBe(7)
   })
 })

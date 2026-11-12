@@ -1,7 +1,7 @@
 // The label overlay: which labels a labelmap holds, where each one is, which
 // are visible, and what the hover popup says about each one.
 import { cache, type Types } from "@cornerstonejs/core"
-import { Enums as ToolsEnums, segmentation } from "@cornerstonejs/tools"
+import { Enums as ToolsEnums, segmentation, type Types as ToolsTypes } from "@cornerstonejs/tools"
 import { labelColor } from "./helpers"
 import type { Hover } from "./popup"
 
@@ -99,6 +99,39 @@ export function anchorOf(
   return hit
 }
 
+// Fill opacity of the hovered label and of the others while one is hovered; unhovered,
+// labels use Cornerstone's default.
+const DIM = 0.12
+const LIT = 0.75
+
+export type Shade = "base" | "dim" | "lit"
+
+// The style changes that make `next` the highlighted label (null: none), given the
+// label lit now and the labels that have a style of their own (`styled`). A step's
+// `label` is undefined for every label at once. Null when nothing changes. A label
+// keeps the style it was last given, so every styled label is put back on leaving.
+export function highlightSteps(
+  lit: number | null,
+  styled: readonly number[],
+  next: number | null,
+): { steps: { label: number | undefined; shade: Shade }[]; styled: number[] } | null {
+  if (next === lit) return null
+  if (next === null) {
+    return {
+      steps: [{ label: undefined, shade: "base" }, ...styled.map((label) => ({ label, shade: "base" as const }))],
+      styled: [],
+    }
+  }
+  return {
+    steps: [
+      { label: undefined, shade: "dim" },
+      ...(lit === null ? [] : [{ label: lit, shade: "dim" as const }]),
+      { label: next, shade: "lit" },
+    ],
+    styled: styled.includes(next) ? [...styled] : [...styled, next],
+  }
+}
+
 export function createLabels(segId: string, maskVolumeId: string, viewportIds: string[]) {
   let present: number[] = [] // label values that occur in the mask
   const anchor = new Map<number, [number, number, number]>() // label -> voxel of it nearest the mean
@@ -184,6 +217,27 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
     }
   }
 
+  // Draw `label` bright and every other label dim; null restores the fill labels had
+  // before. Returns whether anything changed, so the caller renders only then.
+  let lit: number | null = null
+  let base: ToolsTypes.LabelmapStyle | undefined
+  let styled: number[] = []
+  const highlight = (label: number | null): boolean => {
+    const change = highlightSteps(lit, styled, label)
+    if (!change) return false
+    const style = segmentation.config.style
+    base ??= style.getStyle({ ...spec })
+    const fills = {
+      base: { fillAlpha: base.fillAlpha, fillAlphaInactive: base.fillAlphaInactive },
+      dim: { fillAlpha: DIM, fillAlphaInactive: DIM },
+      lit: { fillAlpha: LIT, fillAlphaInactive: LIT },
+    }
+    for (const step of change.steps) style.setStyle({ ...spec, segmentIndex: step.label }, fills[step.shade])
+    styled = change.styled
+    lit = label
+    return true
+  }
+
   const remove = () => {
     try {
       segmentation.removeSegmentation(segId)
@@ -192,5 +246,5 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
     }
   }
 
-  return { labelmap, attach, locate, showOnly, remove }
+  return { labelmap, attach, locate, showOnly, highlight, remove }
 }

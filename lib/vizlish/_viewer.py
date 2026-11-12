@@ -386,6 +386,9 @@ def viewer(
     regions: str | os.PathLike[str] | None = None,
     show_popup: bool = True,
     hover_also: Sequence[tuple[Any, ...]] = (),
+    click_details: dict[int, dict[str, Any]] | None = None,
+    click_selects: bool = True,
+    highlight: bool = False,
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -526,6 +529,22 @@ def viewer(
         ``details``, adds that label's rows and blocks after the row; it is
         fetched on first hover, like ``details``. The volumes are loaded but not
         drawn, and may use their own grid. Empty (default) adds nothing.
+    click_details : dict or None
+        Shaped like ``details``. When given, clicking a label (or a region under
+        a heatmap) pins a popup with that label's entry at the click. It stays
+        until its x button, Escape, a click on the background or a click on the
+        same label; its links and pictures can be clicked. While a popup is
+        pinned, hovering opens no other popup. The entries are fetched per
+        bucket like ``details``, and identical entries share files. ``None``
+        (default) pins nothing.
+    click_selects : bool
+        Whether a click selects the label under it. If this is ``False``, the
+        selection only changes through ``selected``, and the click is still
+        reported to ``on_click``. This is ``True`` by default.
+    highlight : bool
+        Whether hovering a label draws it bright and dims the others, while
+        nothing is selected. Needs a label overlay, not a heatmap.
+        This is ``False`` by default.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -585,6 +604,26 @@ def viewer(
             "vz.viewer takes either details or hover_index, not both.",
             error_id="viewer-details-and-hover-index",
         )
+    for flag, value in (("click_selects", click_selects), ("highlight", highlight)):
+        if not isinstance(value, bool):
+            raise StreamlitAPIException(
+                f"vz.viewer {flag} must be True or False, got {value!r}.",
+                error_id=f"viewer-{flag.replace('_', '-')}-invalid",
+            )
+    if highlight and (overlay is None or overlay_type == "heatmap"):
+        raise StreamlitAPIException(
+            "vz.viewer highlight needs a label overlay: pass the label volume as "
+            "overlay, without overlay_type='heatmap'.",
+            error_id="viewer-highlight-without-labels",
+        )
+    if click_details and (
+        overlay is None or (overlay_type == "heatmap" and regions is None)
+    ):
+        raise StreamlitAPIException(
+            "vz.viewer click_details needs labels to click: a label overlay, or "
+            "regions under a heatmap.",
+            error_id="viewer-click-details-without-labels",
+        )
     also = []
     for entry in hover_also:
         title, path, also_names, *more = entry
@@ -637,6 +676,9 @@ def viewer(
             "start": start or orientations[0],
             "hover": hover_index if hover_index is not None else hover_buckets(details),
             "show_popup": show_popup,
+            "click_hover": hover_buckets(click_details),
+            "click_selects": click_selects,
+            "highlight": highlight,
             "also": also,
         },
         height=height,

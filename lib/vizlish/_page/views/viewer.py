@@ -59,6 +59,10 @@ class Model:
     hover: Literal["none", "name", "contents"] = (
         "name"  # the hover popup: nothing, the label's name, or also its contents
     )
+    click: Literal["popup", "panel", "none"] | None = (
+        None  # left out: selects the label; `popup` also pins contents; `panel` needs a panel; `none` selects nothing
+    )
+    highlight: bool = False  # hovering a label draws it bright and dims the others; labels drawn over the image only
     window: tuple[float, ...] | None = (
         None  # two numbers, [lower, upper], for the display intensity range
     )
@@ -94,6 +98,7 @@ class Model:
 
 
 def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
+    name = path.removeprefix("views.")
     if not isinstance(ctx.sources.get(view.image), VolumeSource):
         errors.append(f"{path}.image: {view.image!r} is not a volume source")
     if view.layers and view.labels:
@@ -111,14 +116,19 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
             if layer.labels in seen:
                 errors.append(f"{at}.labels: {layer.labels!r} is already a layer")
             seen.add(layer.labels)
-            _check_layer(layer, ctx, at, errors)
+            _check_layer(layer, ctx, at, name, errors)
     else:
-        _check_layer(view, ctx, path, errors)
+        _check_layer(view, ctx, path, name, errors)
+    _check_highlight(view, path, errors)
     _check_map(view, ctx, path, errors)
 
 
 def _check_layer(
-    layer: layers_.Layer | Model, ctx: Context, path: str, errors: list[str]
+    layer: layers_.Layer | Model,
+    ctx: Context,
+    path: str,
+    viewer_name: str,
+    errors: list[str],
 ) -> None:
     """Check one layer: a viewer with `labels` and its own keys, or one of its `layers`."""
     source = ctx.sources.get(layer.labels) if layer.labels else None
@@ -131,6 +141,7 @@ def _check_layer(
             f"{path}: dropdown and contents need `labels` with a `names` table"
         )
     _check_hover(layer, path, errors)
+    _check_click(layer, ctx, path, viewer_name, errors)
     _check_also(layer, ctx, path, errors)
     for key in ("contents", "hover_contents"):
         for i, block in enumerate(getattr(layer, key)):
@@ -162,6 +173,31 @@ def _check_hover(layer: layers_.Layer | Model, path: str, errors: list[str]) -> 
         errors.append(
             f"{path}.hover: 'contents' needs `contents` or `hover_contents` to show"
         )
+
+
+def _check_click(
+    layer: layers_.Layer | Model,
+    ctx: Context,
+    path: str,
+    viewer_name: str,
+    errors: list[str],
+) -> None:
+    if layer.click == "popup" and not layer.contents:
+        errors.append(f"{path}.click: 'popup' needs `contents` to show")
+    if layer.click == "panel" and not panel.has_panel(ctx, viewer_name):
+        errors.append(
+            f"{path}.click: 'panel' needs a view with `type: panel` and "
+            f"`of: {viewer_name}`"
+        )
+
+
+def _check_highlight(view: Model, path: str, errors: list[str]) -> None:
+    if view.highlight and view.map:
+        errors.append(
+            f"{path}.highlight: only for labels drawn over the image, not with `map`"
+        )
+    elif view.highlight and not layers_.of(view):
+        errors.append(f"{path}.highlight: needs `labels` or `layers` to highlight")
 
 
 def _check_also(
@@ -329,6 +365,8 @@ def render(view: Model, ctx: Context, name: str) -> None:
     layer's ``contents`` for the selected label are drawn under the viewer, unless a
     ``panel`` view shows them elsewhere. ``hover: contents`` also shows them in the
     popup, or ``hover_contents`` instead when given. ``hover: none`` opens no popup.
+    ``click: popup`` pins the contents in a popup at the click, and ``click: none``
+    makes a click select nothing. ``highlight`` is passed to the viewer.
     """
     key = view_key(name, ctx.copy)
     chosen = selection_key(name, ctx.copy)
@@ -367,6 +405,8 @@ def render(view: Model, ctx: Context, name: str) -> None:
 
     def on_click() -> None:
         """Make a click in the image the selected label (runs before the rerun)."""
+        if layer is not None and layer.click == "none":
+            return
         click = st.session_state[key].get("click")
         label = click.get("label") if click else None
         label = label if label in names else None  # the background selects nothing
@@ -408,6 +448,12 @@ def render(view: Model, ctx: Context, name: str) -> None:
                 names,
                 ctx,
             )
+    click_mode = layer.click if layer else None
+    click_details = (
+        _details(layer.contents, names, ctx)
+        if layer and click_mode == "popup"
+        else None
+    )
     # A viewer without labels still sets its own popup (e.g. over a map).
     show_popup = (layer.hover if layer else view.hover) != "none"
     also = [_also(entry, ctx) for entry in (layer or view).hover_also]
@@ -432,6 +478,9 @@ def render(view: Model, ctx: Context, name: str) -> None:
             regions=overlay,
             show_popup=show_popup,
             hover_also=also,
+            click_details=click_details,
+            click_selects=click_mode != "none",
+            highlight=view.highlight,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,
@@ -450,6 +499,9 @@ def render(view: Model, ctx: Context, name: str) -> None:
             window=window,  # type: ignore[arg-type]
             show_popup=show_popup,
             hover_also=also,
+            click_details=click_details,
+            click_selects=click_mode != "none",
+            highlight=view.highlight,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,

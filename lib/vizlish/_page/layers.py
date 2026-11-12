@@ -24,6 +24,7 @@ SETTINGS = (
     "hover",
     "hover_contents",
     "hover_also",
+    "click",
     "contents",
 )
 
@@ -52,6 +53,9 @@ class Layer:
     dropdown_label: str = "Region"  # the dropdown's title, e.g. "Tissue"
     hover: Literal["none", "name", "contents"] = (
         "name"  # the hover popup: nothing, the label's name, or also its contents
+    )
+    click: Literal["popup", "panel", "none"] | None = (
+        None  # left out: selects the label; `popup` also pins contents; `panel` needs a panel; `none` selects nothing
     )
     hover_contents: tuple[
         Block, ...

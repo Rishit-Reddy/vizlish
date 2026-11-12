@@ -30,7 +30,7 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 | `../_docs/` | `vizlish docs`: Guide (`YAML_Implementation.md`), Reference and JSON Schema (generated from the models), Example (a live study and its mistakes), and this page |
 | `views/` | one module per `type:` of view, listed in `views/__init__.py` |
 | `blocks/` | one module per `type:` of contents block (a viewer's `contents:`), listed in `blocks/__init__.py`; `values.py` draws every map's values for a label from a long table |
-| `../_viewer.py` | `vz.viewer` and the popup block table it accepts (`_BLOCKS`, including `table`) and `label_ids`; writes the popup details as JSON files of 256 labels that the browser fetches on first hover |
+| `../_viewer.py` | `vz.viewer` and the popup block table it accepts (`_BLOCKS`, including `table`) and `label_ids`; writes the popup details (`details`, and `click_details` for the popup a click pins) as JSON files of 256 labels that the browser fetches on first hover |
 | `viewer/src/blocks/` | one TypeScript file per popup block (`table.ts` draws a header and rows), listed in `blocks/index.ts` |
 
 ## Views are named
@@ -129,7 +129,7 @@ after the value (`withDetails` in `viewer/src/popup.ts`). Tests are in
 
 `layers:` is a list of `Layer` models (`_page/layers.py`): a labels source plus the
 viewer keys that belong to one mask (`layers.SETTINGS`: dropdown, dropdown label, hover,
-hover contents, contents). A viewer with `labels:` is one layer made of its own keys
+hover contents, click, contents). A viewer with `labels:` is one layer made of its own keys
 (`layers.of`), so the viewer code handles both the same way. With `layers:` those keys
 on the viewer are an error that says to move them into the layers. `views/viewer.py`
 draws a "Layer" radio switch (`_switch_layer`, named by each source's `title:`) and
@@ -233,18 +233,32 @@ Speed at 20,000 labels, measured on `examples/supervoxels/` (numbers in its READ
 - Switching resolution still reloads the image (a new mount). Loading only the new overlay
   stays under "Faster layer switch".
 
+## Hover and click modes (built)
+
+`click: popup | panel | none` is a layer key (in `layers.SETTINGS`); `highlight: true` is
+a viewer key only. `views/viewer.py` maps them to `vz.viewer`: `click: popup` sends the
+layer's `contents` as `click_details`, `click: none` sets `click_selects=False` (and
+`on_click` returns early), `highlight` is `highlight`. `_check_click` names `popup`
+without `contents` and `panel` without a panel view whose `of` is the viewer
+(`panel.has_panel`); `_check_highlight` refuses a `map` and a viewer without labels.
+Contents stay on the page whatever `click` is, since a dropdown pick has no pointer to pin
+a popup at.
+
+In the browser, `createPopup(..., pinLookup)` in `viewer/src/popup.ts` pins a popup on a
+click (`pinAfterClick` decides: the background or the same label unpins, another label
+pins). A pinned popup takes pointer events and shows an x button; hover popups do
+nothing while it is pinned. `hide` leaves a pin alone, `close` removes it (selection
+changes, Escape, the x button). `viewer.ts` pins after applying the selection, which
+closes any popup. `highlight` is `labels.highlight(label)` in `viewer/src/labels.ts`:
+per-segment fill opacity through Cornerstone's `segmentation.config.style`, only while
+nothing is selected. Labels numbered above 255 are not dimmed: Cornerstone builds the
+labelmap colour table from at most 256 entries (`labelmapDisplay.js`).
+Tests: `vizlish_viewer_test.py`, `vizlish_page_views_test.py`, `popup.test.ts`.
+
 ## Open work (built on this foundation)
 
 D (orientations) is built: a viewer's `orientations` and `start` pass through `vz.viewer`
-to `viewer/src/views.ts`; C adds its parameters next to them.
-
-### C. Hover and click modes on the viewer (#30)
-
-- **Goal:** choose what hovering and clicking do.
-- **YAML:** `click: popup | panel | none`. Built: `hover: none | name | contents` (default `name`).
-- **Files:** `views/viewer.py` (fields, checks, pass on), `lib/vizlish/_viewer.py` (new parameter), `viewer/src/popup.ts`.
-- **Errors:** `hover: contents` or `click: popup` without `contents`; `click: panel` with no panel view whose `of` is this view (needs B).
-- **Tests:** model and check tests, `vizlish_viewer_test.py` for the parameter, `popup.test.ts`.
+to `viewer/src/views.ts`.
 
 ### Other open items
 

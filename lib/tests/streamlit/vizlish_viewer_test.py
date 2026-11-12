@@ -620,3 +620,73 @@ def test_viewer_serves_hover_also_details_in_buckets(
     hover = mounted["data"]["also"][0]["hover"]
     assert hover is not None
     assert set(hover) >= {"bucket_size", "urls"}
+
+
+def test_viewer_sends_click_settings_with_defaults(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A click selects and pins nothing unless told otherwise."""
+    vz.viewer(volume, volume, key="v")
+    assert mounted["data"]["click_hover"] is None
+    assert mounted["data"]["click_selects"] is True
+    assert mounted["data"]["highlight"] is False
+    vz.viewer(volume, volume, click_selects=False, highlight=True, key="w")
+    assert mounted["data"]["click_selects"] is False
+    assert mounted["data"]["highlight"] is True
+
+
+def test_viewer_serves_click_details_in_buckets(
+    mounted: dict[str, Any], volume: Path, client: TestClient
+) -> None:
+    """Click details are served like hover details; identical ones share files."""
+    details = {5: {"name": "Liver", "rows": [["Volume", "1.4 L"]]}}
+    vz.viewer(volume, volume, details=details, click_details=details, key="v")
+    click = mounted["data"]["click_hover"]
+    assert set(click["urls"]) == {"0"}
+    assert _fetch_hover(client, click) == {"5": details[5]}
+    assert click["urls"] == mounted["data"]["hover"]["urls"]
+
+
+def test_viewer_rejects_malformed_click_details(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Click details are checked like hover details."""
+    with pytest.raises(StreamlitAPIException, match="details for label 5"):
+        vz.viewer(volume, volume, click_details={5: {"rows": []}}, key="v")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        pytest.param({"click_selects": "yes"}, "click_selects must be", id="selects"),
+        pytest.param({"highlight": 1}, "highlight must be", id="highlight-not-bool"),
+        pytest.param(
+            {"overlay": None, "highlight": True},
+            "highlight needs a label overlay",
+            id="highlight-without-overlay",
+        ),
+        pytest.param(
+            {"overlay_type": "heatmap", "highlight": True},
+            "highlight needs a label overlay",
+            id="highlight-on-heatmap",
+        ),
+        pytest.param(
+            {"overlay": None, "click_details": {5: {"name": "Liver"}}},
+            "click_details needs labels",
+            id="details-without-overlay",
+        ),
+        pytest.param(
+            {"overlay_type": "heatmap", "click_details": {5: {"name": "Liver"}}},
+            "click_details needs labels",
+            id="details-under-heatmap-without-regions",
+        ),
+    ],
+)
+def test_viewer_rejects_bad_click_settings(
+    mounted: dict[str, Any], volume: Path, kwargs: dict[str, Any], match: str
+) -> None:
+    """A click setting that cannot work is an error, and nothing is mounted."""
+    kwargs = {"overlay": volume, **kwargs}
+    with pytest.raises(StreamlitAPIException, match=match):
+        vz.viewer(volume, key="v", **kwargs)
+    assert not mounted
