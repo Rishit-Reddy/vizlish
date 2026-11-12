@@ -2,6 +2,7 @@
 // are visible, and what the hover popup says about each one.
 import { cache, type Types } from "@cornerstonejs/core"
 import { Enums as ToolsEnums, segmentation, type Types as ToolsTypes } from "@cornerstonejs/tools"
+import { segmentationStyle } from "@cornerstonejs/tools/segmentation/SegmentationStyle"
 import { labelColor } from "./helpers"
 import type { Hover } from "./popup"
 
@@ -100,32 +101,32 @@ export function anchorOf(
 }
 
 // Fill opacity of the hovered label and of the others while one is hovered; unhovered,
-// labels use Cornerstone's default.
-const DIM = 0.12
+// labels use Cornerstone's default (0.5). The others keep about their usual fill, so
+// the scan stays readable and only the hovered label stands out.
+const DIM = 0.5
 const LIT = 0.75
 
-export type Shade = "base" | "dim" | "lit"
+export type Shade = "dim" | "lit"
 
 // The style changes that make `next` the highlighted label (null: none), given the
-// label lit now and the labels that have a style of their own (`styled`). A step's
-// `label` is undefined for every label at once. Null when nothing changes. A label
-// keeps the style it was last given, so every styled label is put back on leaving.
+// label lit now and the labels given a style of their own since the highlight began
+// (`styled`). A step's `label` is undefined for every label at once. Null when nothing
+// changes. A label with a style of its own ignores the every-label step, so every
+// styled label is dimmed again by name. Ending the highlight (`reset`) removes every
+// style instead: putting a label's old fill back as a style of its own would keep it
+// from being dimmed by the next highlight.
 export function highlightSteps(
   lit: number | null,
   styled: readonly number[],
   next: number | null,
-): { steps: { label: number | undefined; shade: Shade }[]; styled: number[] } | null {
+): { reset: boolean; steps: { label: number | undefined; shade: Shade }[]; styled: number[] } | null {
   if (next === lit) return null
-  if (next === null) {
-    return {
-      steps: [{ label: undefined, shade: "base" }, ...styled.map((label) => ({ label, shade: "base" as const }))],
-      styled: [],
-    }
-  }
+  if (next === null) return { reset: true, steps: [], styled: [] }
   return {
+    reset: false,
     steps: [
       { label: undefined, shade: "dim" },
-      ...(lit === null ? [] : [{ label: lit, shade: "dim" as const }]),
+      ...styled.filter((label) => label !== next).map((label) => ({ label, shade: "dim" as const })),
       { label: next, shade: "lit" },
     ],
     styled: styled.includes(next) ? [...styled] : [...styled, next],
@@ -219,20 +220,26 @@ export function createLabels(segId: string, maskVolumeId: string, viewportIds: s
     }
   }
 
-  // Draw `label` bright and every other label dim; null restores the fill labels had
-  // before. Returns whether anything changed, so the caller renders only then.
+  // Draw `label` bright and every other label dim; null puts back Cornerstone's default
+  // fill by removing this segmentation's styles (only the highlight styles a label
+  // overlay; a heatmap's regions, which have their own style, refuse `highlight`).
+  // Returns whether anything changed, so the caller renders only then.
   let lit: number | null = null
-  let base: ToolsTypes.LabelmapStyle | undefined
   let styled: number[] = []
+  const fills = {
+    dim: { fillAlpha: DIM, fillAlphaInactive: DIM },
+    lit: { fillAlpha: LIT, fillAlphaInactive: LIT },
+  }
   const highlight = (label: number | null): boolean => {
     const change = highlightSteps(lit, styled, label)
     if (!change) return false
     const style = segmentation.config.style
-    base ??= style.getStyle({ ...spec })
-    const fills = {
-      base: { fillAlpha: base.fillAlpha, fillAlphaInactive: base.fillAlphaInactive },
-      dim: { fillAlpha: DIM, fillAlphaInactive: DIM },
-      lit: { fillAlpha: LIT, fillAlphaInactive: LIT },
+    if (change.reset) {
+      // Only this segmentation: the helpers' resetToGlobalStyle would reset every
+      // viewer's. Setting no change afterwards stores the plain default and, unlike the
+      // clear, tells Cornerstone to redraw the labels.
+      segmentationStyle.clearSegmentationStyle(segId)
+      style.setStyle({ ...spec }, {})
     }
     for (const step of change.steps) style.setStyle({ ...spec, segmentIndex: step.label }, fills[step.shade])
     styled = change.styled

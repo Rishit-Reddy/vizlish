@@ -102,6 +102,7 @@ describe("anchorOf", () => {
 describe("highlightSteps", () => {
   it("lights the hovered label and dims all the others", () => {
     expect(highlightSteps(null, [], 5)).toEqual({
+      reset: false,
       steps: [
         { label: undefined, shade: "dim" },
         { label: 5, shade: "lit" },
@@ -110,25 +111,32 @@ describe("highlightSteps", () => {
     })
   })
 
-  it("dims the previous label when moving to another", () => {
-    const change = highlightSteps(5, [5], 7)
+  it("dims by name every label already given a style of its own", () => {
+    // A label with its own style ignores the every-label step.
+    const change = highlightSteps(7, [5, 7], 9)
     expect(change?.steps).toEqual([
       { label: undefined, shade: "dim" },
       { label: 5, shade: "dim" },
-      { label: 7, shade: "lit" },
+      { label: 7, shade: "dim" },
+      { label: 9, shade: "lit" },
     ])
-    expect(change?.styled).toEqual([5, 7])
+    expect(change?.styled).toEqual([5, 7, 9])
   })
 
-  it("restores the base and every styled label on leaving", () => {
-    expect(highlightSteps(7, [5, 7], null)).toEqual({
-      steps: [
-        { label: undefined, shade: "base" },
-        { label: 5, shade: "base" },
-        { label: 7, shade: "base" },
-      ],
-      styled: [],
-    })
+  it("removes every style on leaving, so no label keeps one of its own", () => {
+    expect(highlightSteps(7, [5, 7], null)).toEqual({ reset: true, steps: [], styled: [] })
+  })
+
+  it("dims labels hovered before a leave the next time, too", () => {
+    // Hover 5, leave, hover 7: nothing from the first hover may stay bright.
+    const first = highlightSteps(null, [], 5)!
+    const left = highlightSteps(5, first.styled, null)!
+    const again = highlightSteps(null, left.styled, 7)!
+    expect(left.reset).toBe(true)
+    expect(again.steps).toEqual([
+      { label: undefined, shade: "dim" },
+      { label: 7, shade: "lit" },
+    ])
   })
 
   it("changes nothing for the same label", () => {
