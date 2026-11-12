@@ -42,6 +42,9 @@ class Facet:
     def __post_init__(self) -> None:
         if not self.values:
             raise ValueError("a facet needs at least one value")
+        for value in self.values:
+            if self.values.count(value) > 1:
+                raise ValueError(f"{value!r} is listed twice")
 
 
 def facet_key(name: str) -> str:
@@ -117,7 +120,9 @@ def used_by(
 ) -> frozenset[str]:
     """The facets the view ``name`` shows: those in its paths and in its sources' paths.
 
-    A view that names another view, like a panel's ``of``, shows its facets too.
+    Any text of the view equal to a source or view name counts as using it, whatever
+    the field, so a new view type needs no code here. A view that names another
+    view, like a panel's ``of``, shows its facets too.
     """
     used: set[str] = set()
     for _, field, text in _strings(views[name], name):

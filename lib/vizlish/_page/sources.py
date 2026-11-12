@@ -87,7 +87,7 @@ def check_sources(
     sources: dict[str, Source],
     root: Path,
     errors: list[str],
-    facets: dict[str, facets_.Facet] | None = None,
+    facets: dict[str, facets_.Facet],
 ) -> None:
     """Append a message for every source file that is unsafe or missing.
 
@@ -95,7 +95,6 @@ def check_sources(
     facets it uses; one message lists the combinations that have no file. A path
     with a placeholder that is no facet is left to ``facets.check_paths``.
     """
-    facets = facets or {}
     for name, source in sources.items():
         for key in facets_.PATH_FIELDS:
             rel = getattr(source, key, None)
@@ -114,7 +113,7 @@ def check_sources(
                 if not full.is_file():
                     missing.append((choice, filled))
                 elif isinstance(source, ColormapSource):
-                    _check_colormap(full, where, errors)
+                    _check_colormap(full, where, errors, choice)
             if missing:
                 errors.append(f"{where}: {_missing(rel, missing, facets)}")
 
@@ -137,7 +136,9 @@ def _missing(
     return f"no file for {len(missing)} of {total} combinations: {listed}{tail}"
 
 
-def _check_colormap(full: Path, where: str, errors: list[str]) -> None:
+def _check_colormap(
+    full: Path, where: str, errors: list[str], choice: dict[str, str] | None = None
+) -> None:
     """Read the colour map now, so a bad file is reported at load, not on render."""
     try:
         _viewer._colormap(full)
@@ -146,4 +147,7 @@ def _check_colormap(full: Path, where: str, errors: list[str]) -> None:
         # names it here instead.
         message = str(exc)
         problem = message.split(": ", 1)[1] if ": " in message else message
-        errors.append(f"{where}: {problem}")
+        combo = ", ".join(f"{k}={v}" for k, v in (choice or {}).items())
+        errors.append(
+            f"{where}: {problem}" if not combo else f"{where} ({combo}): {problem}"
+        )

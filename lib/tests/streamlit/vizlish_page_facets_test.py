@@ -164,6 +164,11 @@ def test_a_study_without_facets_has_none(study: Path) -> None:
             "facets.model: a facet needs at least one value",
         ),
         (
+            "sex: {values: [male, female], compare: true}\n",
+            "sex: {values: [male, male, female], compare: true}\n",
+            "facets.sex: 'male' is listed twice",
+        ),
+        (
             "model: [m1, m2]\n",
             "id: [m1, m2]\n",
             "facets.id: `id` is the label id in picture paths; give the facet another name",

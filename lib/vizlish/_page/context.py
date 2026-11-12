@@ -48,16 +48,12 @@ class Context:
     views: dict[str, Any] = dataclasses.field(default_factory=dict)
     # The spec's layout rows, so a view knows whether it shares its row.
     layout: tuple[Any, ...] = ()
-    facets: dict[str, facets_.Facet] = dataclasses.field(
-        default_factory=dict
-    )  # the spec's facets
-    choice: dict[str, str] = dataclasses.field(
-        default_factory=dict
-    )  # facet -> the value this view is drawn for
-    copy: str = (
-        ""  # "sex=male" for one side-by-side copy; keeps the copies' widget keys apart
-    )
-    split: int = 1  # how many side-by-side copies share this view's cell
+    # For each facet, the value this view is drawn for; `path` fills `{name}` from it.
+    choice: dict[str, str] = dataclasses.field(default_factory=dict)
+    # "sex=male" for one side-by-side copy; keeps the copies' widget keys apart.
+    copy: str = ""
+    # How many side-by-side copies share this view's cell.
+    split: int = 1
 
     def row_width(self, view_name: str) -> int:
         """How many columns the layout row of ``view_name`` has; 1 without a layout.

@@ -32,6 +32,11 @@ _CHANGES = (
     ("An unknown key", "dropdown: true", "dropdwn: true"),
     ("A path outside the study folder", "path: scan.nii.gz", "path: ../scan.nii.gz"),
     ("A volume used as a result map", "map: odds_ratio", "map: anatomy"),
+    (
+        "A placeholder that is not a facet",
+        "path: scan.nii.gz",
+        'path: "scan_{sex}.nii.gz"',
+    ),
 )
 
 

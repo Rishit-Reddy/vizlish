@@ -128,7 +128,7 @@ class Spec:
     page: Page  # about the page: title, summary and credits
     facets: dict[str, Facet] = dataclasses.field(
         default_factory=dict
-    )  # ways the results are split, like sex or model; `{name}` in a source path is the value chosen
+    )  # ways the results are split, like sex or model; `{name}` in a file path is the value chosen
     sources: dict[str, Source] = dataclasses.field(
         default_factory=dict
     )  # the study's files, each under a name you choose

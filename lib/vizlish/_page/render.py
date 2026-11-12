@@ -140,7 +140,7 @@ def render(spec: Spec, *, page_config: bool = True) -> None:
     if page.credits:
         _credits(page.credits)
     choice = facets.pickers(spec.facets)
-    ctx = Context(spec.root, spec.sources, spec.views, spec.layout, spec.facets, choice)
+    ctx = Context(spec.root, spec.sources, spec.views, spec.layout, choice)
     side = facets.compared(spec.facets)
     uses = {name: facets.used_by(name, spec.views, spec.sources) for name in spec.views}
 

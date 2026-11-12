@@ -54,7 +54,7 @@ def test_check_sources_names_each_unsafe_or_missing_file(tmp_path: Path) -> None
         "c": TableSource("table", "/abs.txt"),
     }
     errors: list[str] = []
-    check_sources(sources, tmp_path, errors)
+    check_sources(sources, tmp_path, errors, {})
     assert errors == [
         "sources.b.path: file not found: missing.nii.gz",
         "sources.b.names: '../names.txt' must be a path inside the study folder",
