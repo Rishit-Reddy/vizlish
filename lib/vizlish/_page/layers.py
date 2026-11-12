@@ -1,0 +1,93 @@
+"""A viewer's labels layers, each with its own dropdown, hover and contents.
+
+A viewer with ``labels:`` has one layer, set by the viewer's own keys. A viewer with
+``layers:`` has several, shown one at a time with a switch above it. The viewer and
+the panel both ask this module which layer is shown.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import TYPE_CHECKING, ClassVar, Literal
+
+import streamlit as st
+from vizlish._page.blocks import Block  # noqa: TC001 (build reads the field types)
+from vizlish._page.context import view_key
+
+if TYPE_CHECKING:
+    from vizlish._page.views.viewer import Model as Viewer
+
+# The keys a layer sets for itself; on a viewer with `layers` they go in each layer.
+SETTINGS = (
+    "dropdown",
+    "dropdown_label",
+    "hover",
+    "hover_contents",
+    "hover_also",
+    "contents",
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class HoverAlso:
+    """Another mask named at the voxel under the pointer, with its own popup rows."""
+
+    labels: (
+        str  # a labels source of the same scan; the popup row is titled by its `title`
+    )
+    contents: tuple[
+        Block, ...
+    ] = ()  # rows and pictures for its label there, keyed by that mask's ids
+
+    # A bare source name stands for `labels`: `- male_organs`.
+    shorthand: ClassVar[str] = "labels"
+
+
+@dataclasses.dataclass(frozen=True)
+class Layer:
+    """One labels layer of a viewer: a mask, and what picking or hovering its labels shows."""
+
+    labels: str  # a labels source; the switch names it by the source's `title`
+    dropdown: bool = False  # a dropdown of this layer's label names
+    dropdown_label: str = "Region"  # the dropdown's title, e.g. "Tissue"
+    hover: Literal["none", "name", "contents"] = (
+        "name"  # the hover popup: nothing, the label's name, or also its contents
+    )
+    hover_contents: tuple[
+        Block, ...
+    ] = ()  # what the popup shows with `hover: contents`; `contents` when left out
+    contents: tuple[Block, ...] = ()  # what to show for the selected label, in order
+    hover_also: tuple[
+        HoverAlso, ...
+    ] = ()  # other masks to name at the voxel under the pointer, e.g. the organ
+
+    # The first study.yaml files called the dropdown a picker; those still load.
+    aliases: ClassVar[dict[str, str]] = {
+        "picker": "dropdown",
+        "picker_label": "dropdown_label",
+    }
+
+
+def of(view: Viewer) -> tuple[Layer, ...]:
+    """The viewer's layers: its `layers`, or one made of `labels` and its own keys."""
+    if view.layers:
+        return view.layers
+    if view.labels:
+        return (
+            Layer(labels=view.labels, **{key: getattr(view, key) for key in SETTINGS}),
+        )
+    return ()
+
+
+def switch_key(view_name: str) -> str:
+    """The ``st.session_state`` key of the viewer's layer switch."""
+    return f"{view_key(view_name)}_layer"
+
+
+def shown(view: Viewer, view_name: str) -> Layer | None:
+    """The layer the viewer shows: the one picked on its switch, else the first."""
+    layers = of(view)
+    picked = st.session_state.get(switch_key(view_name))
+    return next((layer for layer in layers if layer.labels == picked), None) or (
+        layers[0] if layers else None
+    )

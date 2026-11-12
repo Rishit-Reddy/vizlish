@@ -27,6 +27,9 @@ class LabelsSource:
     names: str | None = (
         None  # a table with columns `id` and `name`, relative to the study folder
     )
+    title: str | None = (
+        None  # its name on a viewer's layer switch; the source's name when left out
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -48,6 +51,9 @@ class MapSource:
         0.0  # the value meaning "no data", drawn transparent; below every real value
     )
     label: str | None = None  # what a value means, shown with it on hover
+    title: str | None = (
+        None  # its name on a viewer's map switch; the source's name when left out
+    )
 
 
 @dataclasses.dataclass(frozen=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import struct
+import zlib
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -25,7 +26,8 @@ page:
     license: CC-BY-4.0
 sources:
   anatomy: {kind: volume, path: scan.nii.gz}
-  organs: {kind: labels, path: organs.nii.gz, names: organ_names.txt}
+  organs: {kind: labels, path: organs.nii.gz, names: organ_names.txt, title: Organs}
+  regions: {kind: labels, path: regions.nii.gz, names: region_names.txt, title: Body regions}
   results: {kind: table, path: results.txt, key: id}
   odds_ratio: {kind: map, path: odds_ratio.nii.gz, label: Odds ratio}
   or_colours: {kind: colormap, path: odds_ratio_colours.txt}
@@ -33,15 +35,29 @@ views:
   scan:
     type: viewer
     image: anatomy
-    labels: organs
-    dropdown: true
-    dropdown_label: Organ
-    contents:
-      - {type: rows, source: results, columns: [volume_ml, p]}
-      - {type: link, source: results, column: more, text: More about this organ}
+    layers:                     # a "Layer" switch above the viewer
+      - labels: organs
+        dropdown: true
+        dropdown_label: Organ
+        hover: contents
+        hover_contents:
+          - {type: rows, source: results, columns: [p]}
+        contents:
+          - {type: rows, source: results, columns: [volume_ml, p]}
+          - {type: link, source: results, column: more, text: More about this organ}
+          - {type: image, path: "plot_{id}.png", caption: Manhattan plot (made-up)}
+      - labels: regions         # its own dropdown, and no contents
+        dropdown: true
+        dropdown_label: Side
+        hover_also:
+          - labels: organs
+            contents:
+              - {type: rows, source: results, columns: [p]}
+
   odds:
     type: viewer
     title: Odds ratio per voxel
+    hover: name
     image: anatomy
     labels: organs
     map: odds_ratio
@@ -109,6 +125,54 @@ def _odds_ratio(labels: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     return np.where(torso, odds, 0).astype(np.float32)
 
 
+def _write_png(path: Path, rgb: np.ndarray) -> None:
+    """Write an (height, width, 3) uint8 array as an 8-bit RGB PNG."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    height, width, _ = rgb.shape
+    rows = b"".join(b"\0" + rgb[y].tobytes() for y in range(height))  # filter: none
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _manhattan(rng: np.random.Generator, peak: float) -> np.ndarray:
+    """A made-up Manhattan-style plot: dots per chromosome, a peak, a dashed line."""
+    height, width, dot = 160, 480, 2
+    rgb = np.full((height, width, 3), 255, dtype=np.uint8)
+    colours = np.array([[31, 119, 180], [140, 160, 190]], dtype=np.uint8)
+    xs = rng.uniform(4, width - 4, 1500)
+    ys = rng.exponential(0.9, xs.size)  # -log10(p): mostly small
+    near = np.abs(xs - width * 0.6) < 12
+    ys[near] += rng.uniform(0, peak, near.sum())  # one associated locus
+    for x, y in zip(xs, ys, strict=True):
+        row = int(height - 6 - min(y, 9) / 9 * (height - 12))
+        col = int(x)
+        rgb[row - dot : row + dot, col - dot : col + dot] = colours[
+            int(x / width * 22) % 2
+        ]
+    line = int(height - 6 - 7.3 / 9 * (height - 12))  # genome-wide significance
+    rgb[line, ::6] = rgb[line, 1::6] = rgb[line, 2::6] = (200, 40, 40)
+    return rgb
+
+
+def _sides() -> np.ndarray:
+    """A second label volume: the torso's right (1) and left (2) halves.
+
+    x grows towards the patient's left, so the liver (low x) is on the right side.
+    """
+    torso = _ellipsoid((16, 16, 16), (14, 10, 14))
+    left = np.arange(_SIZE)[:, None, None] >= _SIZE // 2
+    sides = np.where(left, 2, 1).astype(np.uint8)
+    return np.where(torso, sides, 0).astype(np.uint8)
+
+
 def write_example(folder: Path) -> Path:
     """Write the data files and ``study.yaml`` into ``folder``; return the yaml path."""
     rng = np.random.default_rng(0)
@@ -122,11 +186,16 @@ def write_example(folder: Path) -> Path:
     image += rng.normal(0, 3, image.shape).astype(np.float32)
     _write_nifti(folder / "scan.nii.gz", image)
     _write_nifti(folder / "organs.nii.gz", labels)
+    _write_nifti(folder / "regions.nii.gz", _sides())
     _write_nifti(folder / "odds_ratio.nii.gz", _odds_ratio(labels, rng))
+    for label, *_rest, p in _ORGANS:
+        # A smaller p gives a taller peak, so each organ's plot looks different.
+        _write_png(folder / f"plot_{label}.png", _manhattan(rng, -np.log10(p) * 2.5))
     (folder / "odds_ratio_colours.txt").write_text(_COLOURS)
     (folder / "organ_names.txt").write_text(
         "id\tname\n" + "".join(f"{i}\t{n}\n" for i, n, *_ in _ORGANS)
     )
+    (folder / "region_names.txt").write_text("id\tname\n1\tRight side\n2\tLeft side\n")
     (folder / "results.txt").write_text(
         "id\tname\tvolume_ml\tp\tmore\n"
         + "".join(

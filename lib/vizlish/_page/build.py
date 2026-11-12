@@ -36,6 +36,8 @@ def build(tp: Any, value: Any, path: str, errors: list[str]) -> Any:
             return None
         if len(members) == 1:
             return build(members[0], value, path, errors)
+        if not any(dataclasses.is_dataclass(m) for m in members):
+            return _build_plain(members, value, path, errors)
         return _build_tagged(members, value, path, errors)
     if origin is Literal:
         if value in get_args(tp):
@@ -88,6 +90,21 @@ def _not_allowed(path: str, value: Any, options: tuple[Any, ...]) -> str:
     near = difflib.get_close_matches(str(value), [str(o) for o in options], n=1)
     hint = f"; did you mean {near[0]!r}?" if near else ""
     return f"{path}: {value!r} is not allowed; use one of {listed}{hint}"
+
+
+def _build_plain(members: list[Any], value: Any, path: str, errors: list[str]) -> Any:
+    """A union without models, such as text or a list of text: the value's shape picks."""
+    for member in members:
+        is_list = get_origin(member) is tuple
+        if (is_list and isinstance(value, list)) or (
+            member is str and isinstance(value, str)
+        ):
+            return build(member, value, path, errors)
+    shapes = " or ".join(
+        "a list" if get_origin(m) is tuple else "text" for m in members
+    )
+    errors.append(f"{path}: expected {shapes}, got {value!r}")
+    return None
 
 
 def _build_tagged(members: list[Any], value: Any, path: str, errors: list[str]) -> Any:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { clickedSelection, labelColor, passedSelection, progressText, visibleHoverLabel } from "./helpers"
+import { clickedSelection, labelColor, passedSelection, progressText } from "./helpers"
 
 describe("labelColor", () => {
   it("is deterministic and opaque, with channels in 0-255", () => {
@@ -47,27 +47,6 @@ describe("passedSelection", () => {
 
   it("reports a change even when Python passes what the user already clicked", () => {
     expect(passedSelection(4, 1, 4)).toEqual({ selection: 4, passed: 4, changed: true })
-  })
-})
-
-describe("visibleHoverLabel", () => {
-  it("shows every organ when no organ is selected", () => {
-    expect(visibleHoverLabel(1, null)).toBe(1)
-    expect(visibleHoverLabel(7, null)).toBe(7)
-  })
-
-  it("names only the selected organ while other organs are hidden", () => {
-    expect(visibleHoverLabel(1, 1)).toBe(1)
-    expect(visibleHoverLabel(7, 1)).toBeUndefined()
-    expect(visibleHoverLabel(1, 7)).toBeUndefined()
-    expect(visibleHoverLabel(7, 7)).toBe(7)
-  })
-
-  it("keeps background readable and handles volumes without an overlay", () => {
-    expect(visibleHoverLabel(0, 1)).toBe(0)
-    expect(visibleHoverLabel(0, null)).toBe(0)
-    expect(visibleHoverLabel(undefined, 1)).toBeUndefined()
-    expect(visibleHoverLabel(undefined, null)).toBeUndefined()
   })
 })
 

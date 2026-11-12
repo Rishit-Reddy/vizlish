@@ -353,6 +353,8 @@ def viewer(
     colormap: str | os.PathLike[str] | None = None,
     overlay_label: str | None = None,
     regions: str | os.PathLike[str] | None = None,
+    show_popup: bool = True,
+    hover_also: Sequence[tuple[Any, ...]] = (),
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -407,8 +409,8 @@ def viewer(
         error, so a typo does not silently show nothing. The details are not sent
         with the page: the browser fetches them in small batches when the pointer
         first reaches a label, so tens of thousands of labels stay fast.
-        Segmentation mode only; over a heatmap, hovering shows the region's name
-        and the value.
+        Over a heatmap they are keyed by region: hovering shows the region's
+        name and the value, then that region's rows and blocks.
     selected : int, str or None
         A label number or name. If set, only that label stays visible and the view
         scrolls to it. Changing it does not reload the volumes. If this is
@@ -470,6 +472,17 @@ def viewer(
         value, and clicking a region selects it: only its outline is drawn and
         the view scrolls to it. ``labels`` names the regions. If this is ``None``
         (default), a heatmap has no regions. Heatmap mode only.
+    show_popup : bool
+        Whether hovering opens a popup next to the pointer. If this
+        is ``False``, no popup opens; the line under the viewer still shows the
+        voxel, label name and value. This is ``True`` by default.
+    hover_also : sequence of (str, str or Path, dict) or (str, str or Path, dict, dict)
+        More label volumes to name at the voxel under the pointer, each as
+        ``(title, path, names)``: hovering adds a row such as ``Organs: Liver``
+        to the popup and the line under the viewer. A fourth item, shaped like
+        ``details``, adds that label's rows and blocks after the row; it is
+        fetched on first hover, like ``details``. The volumes are loaded but not
+        drawn, and may use their own grid. Empty (default) adds nothing.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -524,6 +537,30 @@ def viewer(
             "overlay, pass the label volume as overlay.",
             error_id="viewer-regions-without-heatmap",
         )
+    also = []
+    for entry in hover_also:
+        title, path, also_names, *more = entry
+        also_details = more[0] if more else None
+        if (
+            len(more) > 1
+            or not isinstance(title, str)
+            or not isinstance(also_names, dict)
+            or not isinstance(also_details, (dict, type(None)))
+        ):
+            raise StreamlitAPIException(
+                "vz.viewer hover_also takes (title, path, names) or (title, path, "
+                "names, details) tuples, with a string title and dicts of names and "
+                f"details; got {entry!r}.",
+                error_id="viewer-hover-also-invalid",
+            )
+        also.append(
+            {
+                "title": title,
+                "url": _url(path),
+                "labels": {str(n): name for n, name in also_names.items()},
+                "hover": _hover_buckets(also_details) if also_details else None,
+            }
+        )
     names = labels or {}
     chosen = None if selected is None else _label(selected, names)
     mount = st.components.v2.component(
@@ -550,6 +587,8 @@ def viewer(
             "orientations": list(orientations),
             "start": start or orientations[0],
             "hover": _hover_buckets(details),
+            "show_popup": show_popup,
+            "also": also,
         },
         height=height,
         default={"selected": chosen},

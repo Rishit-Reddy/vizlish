@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { pinAfterClick, placePopup, popupContent, popupHtml, popupMaxWidth } from "./popup"
+import { hoverContent, placePopup, popupContent, popupHtml, popupMaxWidth, withDetails, withRows } from "./popup"
 
 describe("popupHtml", () => {
   it("shows the name, the rows, then each block in order", () => {
@@ -57,20 +57,6 @@ describe("popupMaxWidth", () => {
   })
 })
 
-describe("pinAfterClick", () => {
-  it("pins a clicked label, and a different one re-pins", () => {
-    expect(pinAfterClick(null, 5)).toBe(5)
-    expect(pinAfterClick(5, 7)).toBe(7)
-  })
-
-  it("unpins on the same label, the background, or no overlay", () => {
-    expect(pinAfterClick(5, 5)).toBeNull()
-    expect(pinAfterClick(5, 0)).toBeNull()
-    expect(pinAfterClick(5, undefined)).toBeNull()
-    expect(pinAfterClick(null, 0)).toBeNull()
-  })
-})
-
 describe("placePopup", () => {
   it("sits right and below the pointer", () => {
     expect(placePopup(100, 100, 50, 40, 800, 600)).toEqual([114, 114])
@@ -107,5 +93,91 @@ describe("popupContent", () => {
 
   it("shows nothing for a label without details", () => {
     expect(popupContent({ state: "none" }, "Liver")).toBeUndefined()
+  })
+})
+
+describe("popupHtml without a name", () => {
+  it("draws no title, only the rows", () => {
+    const html = popupHtml({ name: "", rows: [["Odds ratio", "1.08"]] })
+    expect(html).not.toContain("font-weight:500")
+    expect(html).toContain("Odds ratio")
+  })
+})
+
+describe("hoverContent", () => {
+  it("shows just the name for a label without details", () => {
+    expect(hoverContent({ state: "none" }, "Liver")).toEqual({ name: "Liver" })
+  })
+
+  it("shows the details, not just the name, when there are some", () => {
+    const liver = { name: "Liver", rows: [["Volume", "1.4 L"]] as [string, string][] }
+    expect(hoverContent({ state: "ready", hover: liver }, "Label 5")).toBe(liver)
+    expect(hoverContent({ state: "loading" }, "Liver").blocks).toEqual([{ type: "text", text: "Loading details…" }])
+  })
+})
+
+describe("withDetails", () => {
+  const base = { name: "Liver", rows: [["Odds ratio", "1.08"]] as [string, string][] }
+
+  it("puts the region's rows and blocks after its name and value", () => {
+    const details = {
+      name: "Liver",
+      rows: [["p", "0.003"]] as [string, string][],
+      blocks: [{ type: "text" as const, text: "Synthetic" }],
+    }
+    expect(withDetails(base, { state: "ready", hover: details })).toEqual({
+      name: "Liver",
+      rows: [
+        ["Odds ratio", "1.08"],
+        ["p", "0.003"],
+      ],
+      blocks: [{ type: "text", text: "Synthetic" }],
+    })
+  })
+
+  it("adds a loading note, and leaves the popup alone without details", () => {
+    expect(withDetails(base, { state: "loading" })?.blocks).toEqual([{ type: "text", text: "Loading details…" }])
+    expect(withDetails(base, { state: "none" })).toBe(base)
+  })
+
+  it("shows nothing where the map shows nothing", () => {
+    expect(withDetails(undefined, { state: "ready", hover: base })).toBeUndefined()
+  })
+})
+
+describe("withRows", () => {
+  const organ: [string, string][] = [["Organs", "Liver"]]
+
+  it("adds rows after the popup's own", () => {
+    const fat = { name: "Subcutaneous fat", rows: [["Volume", "5 L"]] as [string, string][] }
+    expect(withRows(fat, organ)).toEqual({
+      name: "Subcutaneous fat",
+      rows: [
+        ["Volume", "5 L"],
+        ["Organs", "Liver"],
+      ],
+    })
+  })
+
+  it("makes an untitled popup where the layer shows nothing", () => {
+    expect(withRows(undefined, organ)).toEqual({ name: "", rows: organ })
+  })
+
+  it("changes nothing without rows", () => {
+    const fat = { name: "Subcutaneous fat" }
+    expect(withRows(fat, [])).toBe(fat)
+    expect(withRows(undefined, [])).toBeUndefined()
+  })
+})
+
+describe("withRows with blocks", () => {
+  it("puts extra blocks after the popup's own, and makes an untitled popup alone", () => {
+    const plot = { type: "text" as const, text: "Volume plot" }
+    expect(withRows({ name: "Fat" }, [["Organs", "Liver"]], [plot])).toEqual({
+      name: "Fat",
+      rows: [["Organs", "Liver"]],
+      blocks: [plot],
+    })
+    expect(withRows(undefined, [], [plot])).toEqual({ name: "", rows: [], blocks: [plot] })
   })
 })

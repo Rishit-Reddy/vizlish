@@ -11,6 +11,7 @@ import difflib
 from typing import TYPE_CHECKING, Any, Literal
 
 import streamlit as st
+from vizlish._page import layers
 from vizlish._page.blocks import REGISTRY as BLOCKS
 
 if TYPE_CHECKING:
@@ -36,7 +37,7 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
         errors.append(f"{path}.of: {view.of!r} is not a view{hint}")
     elif target.type != "viewer":
         errors.append(f"{path}.of: {view.of!r} is not a viewer")
-    elif not target.contents:
+    elif not any(layer.contents for layer in layers.of(target)):
         errors.append(
             f"{path}.of: the viewer {view.of!r} has no `contents` for this panel to show"
         )
@@ -63,16 +64,16 @@ def draw(ctx: Context, viewer_name: str, empty: str, per_row: int = 1) -> None:
     first, so a missing picture leaves no gap.
     """
     label = ctx.selected(viewer_name)
-    target = ctx.views[viewer_name]
-    names = ctx.labels(target.labels)[1] if target.labels else {}
+    layer = layers.shown(ctx.views[viewer_name], viewer_name)
+    if layer is None or not layer.contents:
+        return  # the shown layer has nothing to show here
+    names = ctx.labels(layer.labels)[1]
     if label is None or label not in names:
         st.info(empty)
         return
     st.subheader(names[label])
     shown = [
-        b
-        for b in target.contents
-        if BLOCKS[b.type].to_detail(b, label, ctx) is not None
+        b for b in layer.contents if BLOCKS[b.type].to_detail(b, label, ctx) is not None
     ]
     pictures: list[Any] = []
     for block in shown:

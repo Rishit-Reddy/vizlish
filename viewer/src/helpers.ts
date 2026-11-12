@@ -32,13 +32,6 @@ export function passedSelection(
   return { selection: next, passed: next, changed: true }
 }
 
-// Keep background and voxel readouts available, but do not name hidden organs.
-export function visibleHoverLabel(
-  label: number | undefined,
-  selection: number | null,
-): number | undefined {
-  return selection === null || label === 0 || label === selection ? label : undefined
-}
 
 // What the loading overlay says for one file: "Image 42%" or "Image 3.1 MB" when the size is unknown.
 export function progressText(what: string, loaded: number, total: number | undefined): string {

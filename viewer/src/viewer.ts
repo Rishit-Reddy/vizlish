@@ -9,12 +9,13 @@
 //   pointer.ts      hover and click on a viewport
 import { Enums, RenderingEngine, cache, setVolumesForViewports, utilities, type Types } from "@cornerstonejs/core"
 import { ToolGroupManager } from "@cornerstonejs/tools"
-import { clickedSelection, passedSelection, visibleHoverLabel } from "./helpers"
+import { clickedSelection, passedSelection } from "./helpers"
 import { createLoader, createToolGroup, initOnce } from "./cornerstone"
 import { createHeatmap, formatValue, type HeatmapOptions } from "./heatmap"
 import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
 import { bindPointer } from "./pointer"
-import { createPopup } from "./popup"
+import type { Block } from "./blocks"
+import { createPopup, withDetails, withRows } from "./popup"
 import type { Component, Live, ViewerData } from "./types"
 import { VIEWS, createViews, modeButtons, panelsHtml, startMode } from "./views"
 
@@ -62,6 +63,8 @@ export default function (component: Component) {
   const baseVolumeId = `cornerstoneStreamingImageVolume:${id}-base`
   const maskVolumeId = `cornerstoneStreamingImageVolume:${id}-mask`
   const regionVolumeId = `cornerstoneStreamingImageVolume:${id}-regions`
+  // More label volumes, only named on hover (`also`): loaded, never drawn.
+  const alsoVolumeId = (i: number) => `cornerstoneStreamingImageVolume:${id}-also${i}`
 
   const root = document.createElement("div")
   root.style.cssText = "font:13px system-ui,sans-serif"
@@ -113,14 +116,52 @@ export default function (component: Component) {
   const labels = createLabels(segId, isHeatmap ? regionVolumeId : maskVolumeId, viewportIds)
   const heatmap = createHeatmap(id, maskVolumeId, viewportIds, views.viewport, () => engine?.render())
   const labelName = (v: number) => cur.labels?.[String(v)] ?? (v ? `Label ${v}` : "background")
-  // Hover details are fetched per bucket on first hover; the popup redraws when one arrives.
-  const lookupHover = hoverCache(fetchHoverBucket, () => !disposed && popup.refresh())
+  // Hover details are fetched per bucket on first hover; the popup redraws when one
+  // arrives. A map's popup is rebuilt by its last pointer move (`rehover`).
+  let rehover: (() => void) | undefined
+  const lookupHover = hoverCache(fetchHoverBucket, () => {
+    if (disposed) return
+    popup.refresh()
+    rehover?.()
+  })
   const popup = createPopup(q("stage"), q("pop"), (label) => lookupHover(cur.hover, label), labelName, ac.signal)
+  const popupOn = () => cur.show_popup !== false
+
+  // The `also` volumes' labels at a point: which mask, its label there, and its name.
+  type AlsoHit = { index: number; label: number; title: string; name: string }
+  const alsoHits = (idx: number, p: Types.Point2): AlsoHit[] =>
+    (cur.also ?? []).flatMap((also, index): AlsoHit[] => {
+      const hit = views.probe(idx, alsoVolumeId(index), p)
+      const label = hit ? Math.round(hit.value) : 0
+      const name = also.labels[String(label)] ?? `Label ${label}`
+      return label ? [{ index, label, title: also.title, name }] : []
+    })
+
+  const alsoText = (hits: AlsoHit[]) => hits.map((h) => ` | ${h.title} ${h.name}`).join("")
+
+  // What the hits add to a popup: a row per mask ("Organs: Liver"), then that label's
+  // own rows and blocks once its details arrive (fetched on first hover).
+  const alsoParts = (hits: AlsoHit[]) => {
+    const rows: [string, string][] = []
+    const blocks: Block[] = []
+    for (const hit of hits) {
+      rows.push([hit.title, hit.name])
+      const found = lookupHover(cur.also?.[hit.index]?.hover, hit.label)
+      if (found.state === "ready") {
+        rows.push(...(found.hover.rows ?? []))
+        blocks.push(...(found.hover.blocks ?? []))
+      } else if (found.state === "loading") {
+        blocks.push({ type: "text", text: "Loading details…" })
+      }
+    }
+    return { rows, blocks }
+  }
 
   const describe = (idx: number, e: MouseEvent) => {
     const p = views.canvasPoint(idx, e)
     const base = views.probe(idx, baseVolumeId, p)
     if (!base) return undefined
+    const also = alsoHits(idx, p)
     const mask = cur.mask_url ? views.probe(idx, maskVolumeId, p) : undefined
     if (isHeatmap) {
       // `label` is the region under the pointer; `heat` the heatmap value, or
@@ -131,10 +172,11 @@ export default function (component: Component) {
         value: base.value,
         label: region ? Math.round(region.value) : undefined,
         heat: mask ? heatmap.valueAt(mask.value) : undefined,
+        also,
       }
     }
     const label = mask ? Math.round(mask.value) : undefined
-    return { ijk: base.ijk, value: base.value, label, heat: undefined }
+    return { ijk: base.ijk, value: base.value, label, heat: undefined, also }
   }
 
   // The viewer owns the selection: a click sets or clears it (clickedSelection),
@@ -182,9 +224,11 @@ export default function (component: Component) {
     const maskLoading = data.mask_url ? loader.load("Overlay", data.mask_url, maskVolumeId) : undefined
     const regionLoading =
       isHeatmap && data.regions_url ? loader.load("Regions", data.regions_url, regionVolumeId) : undefined
+    const alsoLoading = (data.also ?? []).map((also, i) => loader.load(also.title, also.url, alsoVolumeId(i)))
     // If the image fails first, the overlays' own failures have nobody to report to.
     maskLoading?.catch(() => {})
     regionLoading?.catch(() => {})
+    for (const loading of alsoLoading) loading.catch(() => {})
     const base = await baseLoading
     if (disposed) return
     const setImageWindow = () => {
@@ -230,6 +274,8 @@ export default function (component: Component) {
       await labels.attach(mask as Types.IImageVolume, labelName, isHeatmap)
     }
 
+    await Promise.all(alsoLoading)
+    if (disposed) return
     views.setMode(views.getMode())
     ready = true
     loader.finish()
@@ -251,9 +297,22 @@ export default function (component: Component) {
     const el = views.elements[idx]
     const slider = views.sliders[idx]
 
+    // Until the volumes are in, scrolling or dragging would ask the viewport for a
+    // volume it does not have yet (an uncaught Cornerstone error). These listeners
+    // are added before Cornerstone's, so stopping the event here keeps it from them.
+    for (const type of ["wheel", "mousedown", "touchstart"]) {
+      el.addEventListener(
+        type,
+        (e) => {
+          if (!ready) e.stopImmediatePropagation()
+        },
+        { capture: true, signal: ac.signal },
+      )
+    }
+
     slider.oninput = () => {
       const vp = views.viewport(idx)
-      if (!vp) return
+      if (!vp || !ready) return
       utilities.jumpToSlice(el, { imageIndex: Number(slider.value) })
     }
     el.addEventListener(Enums.Events.CAMERA_MODIFIED, () => views.syncSlider(idx), { signal: ac.signal })
@@ -268,19 +327,42 @@ export default function (component: Component) {
             info.textContent = d
               ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
                 (region === undefined ? "" : ` | ${region} (${d.label})`) +
-                (value === undefined ? "" : ` | ${heatmap.label()} ${formatValue(value)}`)
+                (value === undefined ? "" : ` | ${heatmap.label()} ${formatValue(value)}`) +
+                alsoText(d.also)
               : "outside volume"
-            popup.showHover(e, heatmap.regionHover(region, value))
+            // The popup titles only named regions; elsewhere it shows just the value.
+            // A named region's details, if any, follow the value.
+            const named = d?.label ? cur.labels?.[String(d.label)] : undefined
+            const drawMap = () => {
+              const base = heatmap.regionHover(named, value)
+              const found = named && d?.label ? lookupHover(cur.hover, d.label) : { state: "none" as const }
+              const extra = alsoParts(d?.also ?? [])
+              popup.showHover(e, popupOn() ? withRows(withDetails(base, found), extra.rows, extra.blocks) : undefined)
+            }
+            rehover = drawMap
+            drawMap()
             return
           }
-          const label = visibleHoverLabel(d?.label, selection)
+          // Every label is named on hover, also while another one is selected.
+          const label = d?.label
           info.textContent = d
             ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
-              (label === undefined ? "" : ` | ${labelName(label)} (${label})`)
+              (label === undefined ? "" : ` | ${labelName(label)} (${label})`) +
+              alsoText(d.also)
             : "outside volume"
-          popup.show(e, d?.label, selection)
+          // Rebuilt when an `also` mask's details arrive, like a map's popup.
+          const drawLabels = () => {
+            if (!popupOn()) return popup.hide()
+            const extra = alsoParts(d?.also ?? [])
+            popup.show(e, label, extra.rows, extra.blocks)
+          }
+          rehover = drawLabels
+          drawLabels()
         },
-        leave: popup.leave,
+        leave: () => {
+          rehover = undefined
+          popup.leave()
+        },
         click: (e) => {
           const d = describe(idx, e)
           if (!d) return
@@ -289,7 +371,6 @@ export default function (component: Component) {
           if (labelUrl(cur)) {
             selection = clickedSelection(d.label)
             applySelection()
-            if (!isHeatmap) popup.click(e, d.label)
             setState("selected", selection)
           }
           const click: Record<string, unknown> = { ijk: d.ijk, value: d.value, label: d.label ?? null }
@@ -323,7 +404,8 @@ export default function (component: Component) {
   const destroy = () => {
     ToolGroupManager.destroyToolGroup(toolGroupId)
     engine?.destroy()
-    for (const v of [baseVolumeId, maskVolumeId, regionVolumeId]) {
+    const alsoIds = (data.also ?? []).map((_, i) => alsoVolumeId(i))
+    for (const v of [baseVolumeId, maskVolumeId, regionVolumeId, ...alsoIds]) {
       if (cache.getVolume(v)) cache.removeVolumeLoadObject(v)
     }
   }
@@ -334,6 +416,8 @@ export default function (component: Component) {
       next.base_url === data.base_url &&
       next.mask_url === data.mask_url &&
       next.regions_url === data.regions_url &&
+      // A different set of `also` volumes needs loading, so it remounts.
+      JSON.stringify(next.also ?? []) === JSON.stringify(data.also ?? []) &&
       // The colour map, window, centre and legend restyle in place (see `update`).
       next.overlay_type === data.overlay_type &&
       next.overlay_opacity_curve === data.overlay_opacity_curve &&

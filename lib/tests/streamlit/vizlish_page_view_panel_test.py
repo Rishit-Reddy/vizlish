@@ -186,16 +186,16 @@ def test_a_panel_elsewhere_stops_the_block_under_the_viewer(
     assert len(app.dataframe) == 1
 
 
-def test_hover_contents_puts_them_in_the_popup_instead(
+def test_hover_contents_shows_them_in_the_popup_and_under_the_viewer(
     study: Path, calls: list[dict[str, Any]]
 ) -> None:
-    """`hover: contents` sends the contents to the popup and draws no block."""
+    """`hover: contents` sends the contents to the popup and still draws them below."""
     text = _STUDY.replace(_PANEL_VIEW, "").replace(
         "    dropdown: true\n", "    dropdown: true\n    hover: contents\n"
     )
     study.write_text(text, encoding="utf-8")
     app = _run(study, picked="Liver")
-    assert not app.subheader
+    assert [s.value for s in app.subheader] == ["Liver"]
     assert calls[-1]["details"][1]["name"] == "Liver"
 
 

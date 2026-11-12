@@ -175,10 +175,13 @@ export function valueLabel(opts: HeatmapOptions): string {
   return "Overlay value"
 }
 
-/** The hover popup for the heatmap value under the pointer. */
+/**
+ * The hover popup for the heatmap value under the pointer, outside every named
+ * region: no title, just the value's row, laid out as under a region's name.
+ */
 export const valueHover = (value: number, opts: HeatmapOptions): Hover => ({
-  name: valueLabel(opts),
-  rows: [["Value", formatValue(value)]],
+  name: "",
+  rows: [[valueLabel(opts), formatValue(value)]],
 })
 
 /**
