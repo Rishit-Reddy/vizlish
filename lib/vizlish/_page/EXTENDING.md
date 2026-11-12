@@ -23,6 +23,7 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 | `layout.py` | `layout:` rows: reads and checks the YAML shapes itself (not `build`), checks every view is placed once, places views with `st.columns` |
 | `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions |
 | `sources.py` | `kind: volume / labels / table / map / colormap`; paths stay inside the study folder; colour map files are read at load |
+| `../_nrrd.py` | reads `.nrrd` volumes and writes the NIfTI copy `vz.viewer` serves (LPS turned into RAS, cached per server process) |
 | `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables |
 | `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row); also `view_key(name)`, `selection_key(name)` |
 | `../_docs/` | `vizlish docs`: Guide (`YAML_Implementation.md`), Reference and JSON Schema (generated from the models), Example (a live study and its mistakes), and this page |
@@ -187,7 +188,6 @@ to `viewer/src/views.ts`; C adds its parameters next to them.
 - Forest and line charts from a long table (#34).
 - Supervoxels: one popup with every map's beta/p (#35). Popup details already load per label
   on hover, so 20k labels stay quick (`examples/support/supervoxel_stress`).
-- NRRD anatomy (#36): the lab's templates are .nrrd; convert to .nii.gz until then.
 - Python hook: custom views and computed sources referenced by name (#41).
 
 The lab's own folder layout (their Nov 2026 data-structure slide) is the convention;
