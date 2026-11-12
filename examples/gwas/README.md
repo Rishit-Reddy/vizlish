@@ -17,8 +17,9 @@ uv run vizlish run examples/gwas/app.py
 
 The organ viewer sits beside a panel for the picked organ (`layout:` in `study.yaml`).
 Pick an organ from the list, or click one in the scan, to see its plots and results in
-that panel. Hovering shows the organ's name. Organ 8 has no Manhattan plot on purpose,
-to show that a missing per-organ file is skipped.
+that panel. Hovering shows the organ's name and draws that organ bright
+(`highlight: true`). Organ 8 has no Manhattan plot on purpose, to show that a missing
+per-organ file is skipped.
 
 The direction and how the pieces link: `lib/vizlish/_page/YAML_Implementation.md`.
 How to add views and contents blocks: `lib/vizlish/_page/EXTENDING.md`.

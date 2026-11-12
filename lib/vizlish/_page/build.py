@@ -136,7 +136,13 @@ def _build_tagged(members: list[Any], value: Any, path: str, errors: list[str]) 
 
 def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
     shorthand = getattr(cls, "shorthand", None)
-    if isinstance(value, str) and shorthand:
+    if shorthand and (
+        isinstance(value, str)
+        or (
+            isinstance(value, list)
+            and get_origin(typing.get_type_hints(cls)[shorthand]) is tuple
+        )
+    ):
         value = {shorthand: value}
     if not isinstance(value, dict):
         errors.append(f"{path}: expected a mapping of options, got {value!r}")
@@ -162,9 +168,16 @@ def _build_model(cls: Any, value: Any, path: str, errors: list[str]) -> Any:
             )
             errors.append(f"{_join(path, key)}: unknown key; {hint}")
     kwargs = {}
+    as_text = getattr(cls, "whole_numbers_as_text", ())
     for name, field in fields.items():
         if name in value:
-            kwargs[name] = build(hints[name], value[name], _join(path, name), errors)
+            given = value[name]
+            if name in as_text and isinstance(given, list):
+                given = [
+                    str(v) if isinstance(v, int) and not isinstance(v, bool) else v
+                    for v in given
+                ]
+            kwargs[name] = build(hints[name], given, _join(path, name), errors)
         elif (
             field.default is dataclasses.MISSING
             and field.default_factory is dataclasses.MISSING

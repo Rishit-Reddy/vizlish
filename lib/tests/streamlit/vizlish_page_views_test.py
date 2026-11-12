@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import typing
 from typing import TYPE_CHECKING, Any
 
@@ -9,6 +10,7 @@ import pytest
 import vizlish as vz
 from vizlish import _viewer
 from vizlish._page.views import REGISTRY, View
+from vizlish._page.views import viewer as viewer_view
 
 from streamlit.errors import StreamlitAPIException
 from streamlit.testing.v1 import AppTest
@@ -91,7 +93,8 @@ def test_an_unknown_view_type_gets_a_suggestion(study: Path) -> None:
 def test_an_unknown_block_type_gets_a_suggestion(study: Path) -> None:
     study.write_text(_STUDY.replace("type: rows", "type: row"))
     assert (
-        "views.scan.contents[1].type: 'row' is not allowed; use one of 'image', 'link', 'rows'; did you mean 'rows'?"
+        "views.scan.contents[1].type: 'row' is not allowed; "
+        "use one of 'image', 'link', 'rows', 'values'; did you mean 'rows'?"
         in _problems(study)
     )
 
@@ -216,7 +219,14 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         seen.append({"image": image, "overlay": overlay, **kwargs})
 
     monkeypatch.setattr(_viewer, "viewer", fake)
+    # The hover index of reused details is the details themselves, to read in tests.
+    monkeypatch.setattr(_viewer, "hover_buckets", lambda details: details)
     return seen
+
+
+def _shown(call: dict[str, Any]) -> Any:
+    """The popup details a viewer call carries, directly or as a reused hover index."""
+    return call["details"] if call["details"] is not None else call["hover_index"]
 
 
 def _run(file: Path, *, picked: str | None = None) -> AppTest:
@@ -238,6 +248,7 @@ def test_render_calls_the_viewer_with_files_names_and_popup_details(
     assert call["image"] == root / "Volumes" / "water.nii.gz"
     assert call["overlay"] == root / "Volumes" / "mask.nii.gz"
     assert call["labels"] == {1: "Liver", 2: "Spleen"}
+    assert call["label_ids"] == [1, 2]
     assert call["window"] == (0.0, 800.0)
     assert call["height"] == 620
     assert call["orientations"] == ("axial", "coronal", "sagittal", "three-up")
@@ -549,8 +560,8 @@ def test_hover_contents_on_a_map_adds_the_regions_contents(
     app = _run(map_study)
     assert not app.exception
     (call,) = calls
-    assert call["details"][1] == {"name": "Liver", "rows": [["OR", "1.08"]]}
-    assert call["details"][2] == {"name": "Spleen"}
+    assert _shown(call)[1] == {"name": "Liver", "rows": [["OR", "1.08"]]}
+    assert _shown(call)[2] == {"name": "Spleen"}
 
 
 def test_hover_contents_gives_the_popup_its_own_blocks(
@@ -568,7 +579,7 @@ def test_hover_contents_gives_the_popup_its_own_blocks(
     app = _run(study)
     assert not app.exception
     (call,) = calls
-    assert call["details"][1] == {"name": "Liver", "rows": [["p", "0.01"]]}
+    assert _shown(call)[1] == {"name": "Liver", "rows": [["p", "0.01"]]}
 
 
 def test_hover_contents_needs_hover_contents_mode(study: Path) -> None:
@@ -879,3 +890,246 @@ def test_hover_also_contents_need_names(study: Path) -> None:
         "views.scan.layers[1].hover_also[0].contents: needs `labels` with a `names` table"
         in _problems(study)
     )
+
+
+_FACETED = _STUDY.replace("sources:", "facets:\n  res: [a, b]\nsources:").replace(
+    "Volumes/mask.nii.gz", '"Volumes/mask_{res}.nii.gz"'
+)
+
+
+def test_switching_the_labels_file_clears_the_selection_and_the_dropdown(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    for res in ("a", "b"):
+        (study.parent / "Volumes" / f"mask_{res}.nii.gz").write_bytes(b"nifti")
+    study.write_text(_FACETED, encoding="utf-8")
+    script = f"import vizlish as vz\nvz.render(vz.load({str(study)!r}))\n"
+    app = AppTest.from_string(script, default_timeout=30).run()
+    app.selectbox[0].select("Spleen").run()
+    assert calls[-1]["selected"] == 2
+    app.radio(key="vz_facet_res").set_value("b").run()
+    assert not app.exception
+    assert app.selectbox[0].value is None
+    assert calls[-1]["selected"] is None
+    assert calls[-1]["overlay"].name == "mask_b.nii.gz"
+
+
+def test_a_panel_drawn_before_the_viewer_is_empty_after_the_labels_file_switches(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """The selection is cleared before any view reads it, whatever the view order."""
+    for res in ("a", "b"):
+        (study.parent / "Volumes" / f"mask_{res}.nii.gz").write_bytes(b"nifti")
+    study.write_text(
+        _FACETED.replace(
+            '      - {type: image, path: "Data/plot_{id}.jpg", caption: Manhattan}\n',
+            "",
+        ).replace(
+            "views:\n", "views:\n  details: {type: panel, of: scan, empty: Pick one}\n"
+        ),
+        encoding="utf-8",
+    )
+    script = f"import vizlish as vz\nvz.render(vz.load({str(study)!r}))\n"
+    app = AppTest.from_string(script, default_timeout=30).run()
+    app.selectbox[0].select("Liver").run()
+    assert len(app.dataframe) == 1
+    app.radio(key="vz_facet_res").set_value("b").run()
+    assert not app.exception
+    assert len(app.dataframe) == 0
+    assert [i.value for i in app.info] == ["Pick one"]
+
+
+_TABLES_ONLY = _STUDY.replace(
+    '      - {type: image, path: "Data/plot_{id}.jpg", caption: Manhattan}\n', ""
+)
+
+
+@pytest.fixture
+def built(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """A list that grows by one each time the popup details are built."""
+    count: list[int] = []
+    real = viewer_view._details
+
+    def counting(*args: Any, **kwargs: Any) -> Any:
+        count.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(viewer_view, "_details", counting)
+    return count
+
+
+def test_a_rerun_reuses_the_hover_index_until_a_table_file_changes(
+    study: Path, calls: list[dict[str, Any]], built: list[int]
+) -> None:
+    study.write_text(_TABLES_ONLY, encoding="utf-8")
+    script = f"import vizlish as vz\nvz.render(vz.load({str(study)!r}))\n"
+    app = AppTest.from_string(script, default_timeout=30).run()
+    app.run()
+    assert len(built) == 1
+    assert calls[-1]["details"] is None
+    assert calls[-1]["hover_index"] is not None
+    assert calls[-1]["hover_index"] == calls[0]["hover_index"]
+    table = study.parent / "Data" / "mvmr.txt"
+    table.write_text("id\tname\tMR\tp\n1\tLiver\t0.7\t0.02\n", encoding="utf-8")
+    stat = table.stat()
+    os.utime(table, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
+    app.run()
+    assert len(built) == 2
+
+
+def test_details_that_look_for_a_file_per_label_are_built_on_every_run(
+    study: Path, calls: list[dict[str, Any]], built: list[int]
+) -> None:
+    app = _run(study)
+    app.run()
+    assert len(built) == 2
+    assert calls[-1]["hover_index"] is None
+    assert calls[-1]["details"] is not None
+
+
+def _with_scan_keys(study: Path, keys: str) -> None:
+    """Add `keys` (YAML lines, 4-space indented) to the scan viewer."""
+    study.write_text(
+        _STUDY.replace("    dropdown: true\n", f"    dropdown: true\n{keys}"),
+        encoding="utf-8",
+    )
+
+
+def test_by_default_a_click_selects_and_pins_nothing(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    app = _run(study)
+    assert not app.exception
+    (call,) = calls
+    assert call["click_details"] is None
+    assert call["click_selects"] is True
+    assert call["highlight"] is False
+
+
+def test_click_popup_sends_the_contents_for_the_pinned_popup(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    _with_scan_keys(study, "    click: popup\n")
+    study.write_text(
+        study.read_text(encoding="utf-8").replace("hover: contents", "hover: name"),
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert not app.exception
+    (call,) = calls
+    assert call["details"] is None
+    assert call["click_selects"] is True
+    assert call["click_details"][1]["rows"] == [["MR", "0.5"], ["p", "0.01"]]
+    assert call["click_details"][2] == {"name": "Spleen"}
+
+
+def test_click_none_selects_nothing(
+    study: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With `click: none` the viewer is told not to select, and a click is ignored."""
+    _with_scan_keys(study, "    click: none\n")
+    # Liver's plot is a stub file, not a picture; keep the contents to its rows.
+    study.write_text(
+        "".join(
+            line
+            for line in study.read_text(encoding="utf-8").splitlines(keepends=True)
+            if "type: image" not in line
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(_viewer, "viewer", _viewer.viewer)  # restored after the test
+    script = _CLICKING.replace("LABEL", "2").replace("FILE", repr(str(study)))
+    script = script.replace(
+        "    st.button(",
+        "    st.session_state['seen'] = kwargs['click_selects']\n    st.button(",
+    )
+    app = AppTest.from_string(script, default_timeout=30).run()
+    app.selectbox[0].select("Liver").run()
+    app.button[0].click().run()
+    assert not app.exception
+    assert app.session_state["seen"] is False
+    assert app.selectbox[0].value == "Liver"
+
+
+def test_click_panel_with_a_panel_view_loads(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    _with_scan_keys(study, "    click: panel\n")
+    study.write_text(
+        study.read_text(encoding="utf-8") + "  details: {type: panel, of: scan}\n",
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["click_details"] is None
+    assert calls[-1]["click_selects"] is True
+
+
+@pytest.mark.parametrize(
+    ("keys", "problem"),
+    [
+        (
+            "    click: panel\n",
+            "views.scan.click: 'panel' needs a view with `type: panel` and `of: scan`",
+        ),
+        ("    click: pop\n", "did you mean 'popup'?"),
+    ],
+)
+def test_click_mistakes_are_named(study: Path, keys: str, problem: str) -> None:
+    _with_scan_keys(study, keys)
+    assert problem in _problems(study)
+
+
+def test_click_popup_needs_contents(study: Path) -> None:
+    text = _STUDY.split("    contents:", 1)[0].replace("hover: contents", "hover: name")
+    study.write_text(text + "    click: popup\n", encoding="utf-8")
+    assert "views.scan.click: 'popup' needs `contents` to show" in _problems(study)
+
+
+def test_click_belongs_in_each_layer(study: Path, calls: list[dict[str, Any]]) -> None:
+    _with_layers(study)
+    text = study.read_text(encoding="utf-8")
+    study.write_text(
+        text.replace("    layers:\n", "    click: none\n    layers:\n", 1),
+        encoding="utf-8",
+    )
+    assert "views.scan.click: with `layers`, set this in each layer" in _problems(study)
+    study.write_text(
+        text.replace(
+            "        dropdown_label: Tissue\n",
+            "        dropdown_label: Tissue\n        click: none\n",
+        ),
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["click_selects"] is True
+    app.radio[0].set_value("tissues").run()
+    assert calls[-1]["click_selects"] is False
+
+
+def test_highlight_reaches_the_viewer(study: Path, calls: list[dict[str, Any]]) -> None:
+    _with_scan_keys(study, "    highlight: true\n")
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["highlight"] is True
+
+
+def test_highlight_needs_labels(study: Path) -> None:
+    study.write_text(
+        _STUDY.split("    labels: organs\n", 1)[0] + "    highlight: true\n",
+        encoding="utf-8",
+    )
+    assert "views.scan.highlight: needs `labels` or `layers`" in _problems(study)
+
+
+def test_highlight_is_refused_with_a_map(map_study: Path) -> None:
+    _map_with_regions(map_study)
+    map_study.write_text(
+        map_study.read_text(encoding="utf-8").replace(
+            "    dropdown: true\n", "    dropdown: true\n    highlight: true\n"
+        ),
+        encoding="utf-8",
+    )
+    problem = _problems(map_study)
+    assert "views.male.highlight: only for labels drawn over the image" in problem

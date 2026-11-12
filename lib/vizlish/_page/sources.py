@@ -8,6 +8,7 @@ from typing import Literal
 
 from streamlit.errors import StreamlitAPIException
 from vizlish import _viewer
+from vizlish._page import facets as facets_
 
 
 @dataclasses.dataclass(frozen=True)
@@ -82,26 +83,62 @@ def resolve(root: Path, rel: str) -> Path:
     return full
 
 
-def check_sources(sources: dict[str, Source], root: Path, errors: list[str]) -> None:
-    """Append a message for every source file that is unsafe or missing."""
+def check_sources(
+    sources: dict[str, Source],
+    root: Path,
+    errors: list[str],
+    facets: dict[str, facets_.Facet],
+) -> None:
+    """Append a message for every source file that is unsafe or missing.
+
+    A path with ``{facet}`` placeholders is checked for every combination of the
+    facets it uses; one message lists the combinations that have no file. A path
+    with a placeholder that is no facet is left to ``facets.check_paths``.
+    """
     for name, source in sources.items():
-        files = {"path": source.path}
-        if isinstance(source, LabelsSource) and source.names:
-            files["names"] = source.names
-        for key, rel in files.items():
-            where = f"sources.{name}.{key}"
-            try:
-                full = resolve(root, rel)
-            except ValueError as exc:
-                errors.append(f"{where}: {exc}")
+        for key in facets_.PATH_FIELDS:
+            rel = getattr(source, key, None)
+            if not rel:
                 continue
-            if not full.is_file():
-                errors.append(f"{where}: file not found: {rel}")
-            elif isinstance(source, ColormapSource):
-                _check_colormap(full, where, errors)
+            where = f"sources.{name}.{key}"
+            if not set(facets_.placeholders(rel)) <= set(facets):
+                continue
+            missing = []
+            for choice, filled in facets_.expand(rel, facets):
+                try:
+                    full = resolve(root, filled)
+                except ValueError as exc:
+                    errors.append(f"{where}: {exc}")
+                    break
+                if not full.is_file():
+                    missing.append((choice, filled))
+                elif isinstance(source, ColormapSource):
+                    _check_colormap(full, where, errors, choice)
+            if missing:
+                errors.append(f"{where}: {_missing(rel, missing, facets)}")
 
 
-def _check_colormap(full: Path, where: str, errors: list[str]) -> None:
+def _missing(
+    rel: str,
+    missing: list[tuple[dict[str, str], str]],
+    facets: dict[str, facets_.Facet],
+) -> str:
+    """What is missing for one path: the file, or the facet combinations without one."""
+    if not facets_.placeholders(rel):
+        return f"file not found: {rel}"
+    total = len(facets_.expand(rel, facets))
+    listed = "; ".join(
+        f"{', '.join(f'{k}={v}' for k, v in choice.items())} ({filled})"
+        for choice, filled in missing[: facets_.SHOWN_MISSING]
+    )
+    more = len(missing) - facets_.SHOWN_MISSING
+    tail = f"; and {more} more" if more > 0 else ""
+    return f"no file for {len(missing)} of {total} combinations: {listed}{tail}"
+
+
+def _check_colormap(
+    full: Path, where: str, errors: list[str], choice: dict[str, str] | None = None
+) -> None:
     """Read the colour map now, so a bad file is reported at load, not on render."""
     try:
         _viewer._colormap(full)
@@ -110,4 +147,7 @@ def _check_colormap(full: Path, where: str, errors: list[str]) -> None:
         # names it here instead.
         message = str(exc)
         problem = message.split(": ", 1)[1] if ": " in message else message
-        errors.append(f"{where}: {problem}")
+        combo = ", ".join(f"{k}={v}" for k, v in (choice or {}).items())
+        errors.append(
+            f"{where}: {problem}" if not combo else f"{where} ({combo}): {problem}"
+        )

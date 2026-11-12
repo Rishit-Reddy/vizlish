@@ -35,10 +35,12 @@ def test_licence_alias_is_allowed():
     assert "licence" in credits_schema["properties"]
 
 
-@pytest.mark.parametrize("study", ["gwas", "page", "t2d_organ", "t2d_voxel"])
+@pytest.mark.parametrize("study", ["facets", "gwas", "page", "t2d_organ", "t2d_voxel"])
 def test_examples_validate(study):
     jsonschema = pytest.importorskip("jsonschema")
-    data = yaml.safe_load((_ROOT / "examples" / study / "study.yaml").read_text())
+    data = yaml.safe_load(
+        (_ROOT / "examples" / study / "study.yaml").read_text(encoding="utf-8")
+    )
     jsonschema.Draft202012Validator(schema.schema()).validate(data)
 
 

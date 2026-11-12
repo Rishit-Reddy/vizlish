@@ -3,13 +3,22 @@
 //
 //   cornerstone.ts  one-time setup, tool group, volume loading
 //   views.ts        axial / coronal / sagittal viewports, sliders, layout
-//   labels.ts       the label overlay: scan, locate, visibility, hover details
+//   labels.ts       the label overlay: label list, locate, visibility, hover details
 //   heatmap.ts      the heatmap overlay: colour map, opacity, legend
-//   popup.ts        the hover popup; blocks/ draws each block type in it
+//   popup.ts        the hover popup, and the popup a click pins; blocks/ draws each block type in it
 //   pointer.ts      hover and click on a viewport
 import { Enums, RenderingEngine, cache, setVolumesForViewports, utilities, type Types } from "@cornerstonejs/core"
 import { ToolGroupManager } from "@cornerstonejs/tools"
-import { clickedSelection, passedSelection } from "./helpers"
+import {
+  clickSelection,
+  groupActive,
+  lastSelected,
+  newestAdded,
+  passedLabels,
+  passedSelection,
+  toggleGroup,
+  type Passed,
+} from "./helpers"
 import { createLoader, createToolGroup, initOnce } from "./cornerstone"
 import { createHeatmap, formatValue, type HeatmapOptions } from "./heatmap"
 import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
@@ -124,7 +133,9 @@ export default function (component: Component) {
     popup.refresh()
     rehover?.()
   })
-  const popup = createPopup(q("stage"), q("pop"), (label) => lookupHover(cur.hover, label), labelName, ac.signal)
+  const popup = createPopup(q("stage"), q("pop"), (label) => lookupHover(cur.hover, label), labelName, ac.signal, (label) =>
+    lookupHover(cur.click_hover, label),
+  )
   const popupOn = () => cur.show_popup !== false
 
   // The `also` volumes' labels at a point: which mask, its label there, and its name.
@@ -179,29 +190,58 @@ export default function (component: Component) {
     return { ijk: base.ijk, value: base.value, label, heat: undefined, also }
   }
 
-  // The viewer owns the selection: a click sets or clears it (clickedSelection),
-  // and Python's `selected` replaces it only when it changes (passedSelection).
-  let selection: number | null = data.selected ?? null
-  let passed: number | null = data.selected ?? null
+  // The viewer owns the selection, a list of labels: clicks and group chips change
+  // it (clickSelection, toggleGroup), and Python's `selected` replaces it only
+  // when it changes (passedSelection).
+  let selection: number[] = passedLabels(data.selected ?? null)
+  let passed: Passed = data.selected ?? null
 
-  // Show only the selected label and scroll to it. With nothing selected, a label
-  // overlay shows every label; regions over a heatmap show none.
-  let applied: number | null | undefined
-  const applySelection = () => {
+  // Show only the selected labels and scroll to `focus` if given. With nothing
+  // selected, a label overlay shows every label; regions over a heatmap show none.
+  let applied: string | undefined
+  const applySelection = (focus?: number) => {
     const mask = labels.labelmap()
-    const sel = selection
-    if (!ready || !mask || !labelUrl(cur) || sel === applied) return
-    applied = sel
-    popup.hide()
+    const key = selection.join(",")
+    if (!ready || !mask || !labelUrl(cur) || (key === applied && focus === undefined)) return
+    applied = key
+    popup.close()
+    labels.highlight(null)
     info.textContent = "Move the pointer over the volume to inspect a voxel."
-    const ijk = sel === null ? undefined : labels.locate(sel)
+    const ijk = focus === undefined ? undefined : labels.locate(focus)
     const world = ijk ? (mask.imageData!.indexToWorld(ijk) as Types.Point3) : undefined
     for (let i = 0; i < viewportIds.length; i++) {
-      labels.showOnly(viewportIds[i], sel, isHeatmap)
+      labels.showOnly(viewportIds[i], selection, isHeatmap)
       if (world) views.viewport(i)?.jumpToWorld(world)
       views.syncSlider(i)
     }
     engine?.render()
+  }
+
+  // One chip per group in the toolbar; a chip is pressed when all its labels are selected.
+  const chips = document.createElement("span")
+  chips.style.cssText = "display:flex;gap:6px;margin-left:12px;flex-wrap:wrap"
+  const renderChips = () => {
+    chips.replaceChildren(
+      ...Object.entries(cur.groups ?? {}).map(([name, members]) => {
+        const b = document.createElement("button")
+        const active = groupActive(selection, members)
+        b.textContent = name
+        b.setAttribute("aria-pressed", String(active))
+        b.style.cssText = active ? "background:#5CE6E6;color:#000;border-color:#5CE6E6" : ""
+        b.onclick = () => select(toggleGroup(selection, members))
+        return b
+      }),
+    )
+  }
+
+  // Change the selection, scroll to `focus` (by default the label it added last),
+  // and report it.
+  const select = (next: number[], focus = newestAdded(selection, next)) => {
+    selection = next
+    applySelection(focus)
+    renderChips()
+    setState("selection", selection)
+    setState("selected", lastSelected(selection))
   }
 
   async function setup() {
@@ -271,7 +311,7 @@ export default function (component: Component) {
       // Let the browser paint the message before the scan blocks it.
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r)))
       if (disposed) return
-      await labels.attach(mask as Types.IImageVolume, labelName, isHeatmap)
+      await labels.attach(mask as Types.IImageVolume, labelName, isHeatmap, data.label_ids)
     }
 
     await Promise.all(alsoLoading)
@@ -280,7 +320,7 @@ export default function (component: Component) {
     ready = true
     loader.finish()
     showStatus(undefined)
-    applySelection()
+    applySelection(lastSelected(selection) ?? undefined)
     info.textContent = "Hover a voxel. Wheel scrolls slices, left-drag windows, right-drag zooms."
   }
 
@@ -291,6 +331,8 @@ export default function (component: Component) {
     b.onclick = () => views.setMode(mode)
     q("bar").appendChild(b)
   }
+  q("bar").appendChild(chips)
+  renderChips()
   views.setMode(views.getMode())
 
   VIEWS.forEach((_, idx) => {
@@ -345,6 +387,9 @@ export default function (component: Component) {
           }
           // Every label is named on hover, also while another one is selected.
           const label = d?.label
+          if (cur.highlight && ready && selection.length === 0) {
+            if (labels.highlight(label && label > 0 ? label : null)) engine?.render()
+          }
           info.textContent = d
             ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
               (label === undefined ? "" : ` | ${labelName(label)} (${label})`) +
@@ -362,17 +407,20 @@ export default function (component: Component) {
         leave: () => {
           rehover = undefined
           popup.leave()
+          if (cur.highlight && labels.highlight(null)) engine?.render()
         },
         click: (e) => {
           const d = describe(idx, e)
           if (!d) return
           // A click selects the label (or region) under it; a heatmap without regions
           // has nothing to select, so the click is only reported.
-          if (labelUrl(cur)) {
-            selection = clickedSelection(d.label)
-            applySelection()
-            setState("selected", selection)
+          // Cmd, Ctrl or Shift adds or removes a label; a plain click selects only it.
+          // `click: none` (click_selects false) selects nothing.
+          if (labelUrl(cur) && cur.click_selects !== false) {
+            select(clickSelection(selection, d.label, e.metaKey || e.ctrlKey || e.shiftKey))
           }
+          // Pinned after the selection is applied, which closes the popup.
+          if (cur.click_hover) popup.click(e, d.label)
           const click: Record<string, unknown> = { ijk: d.ijk, value: d.value, label: d.label ?? null }
           if (isHeatmap) click.overlay = d.heat ?? null
           trigger("click", click)
@@ -427,13 +475,18 @@ export default function (component: Component) {
       next.start === data.start,
     update: (next, t, s) => {
       cur = next
+      if (!next.highlight && labels.highlight(null)) engine?.render()
       trigger = t
       setState = s
       const result = passedSelection(selection, passed, next.selected ?? null)
-      selection = result.selection
       passed = result.passed
-      if (result.changed) setState("selected", selection)
-      applySelection()
+      // Scroll to the label Python added, or to its only label even if already selected.
+      const only = result.selection.length === 1 ? result.selection[0] : undefined
+      if (result.changed) select(result.selection, newestAdded(selection, result.selection) ?? only)
+      else {
+        applySelection()
+        renderChips()
+      }
       if (isHeatmap && ready) heatmap.style(heatmapOptions(next))
     },
   }

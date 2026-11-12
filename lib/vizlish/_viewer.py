@@ -151,9 +151,20 @@ def _colormap(path: str | os.PathLike[str]) -> dict[str, Any]:
         raise _bad_colormap(path, f"neutral {neutral!r} is not a number.") from err
 
 
+def _groups(
+    groups: dict[str, list[int | str]] | None, labels: dict[int, str]
+) -> dict[str, list[int]]:
+    """Resolve each group's label names to numbers for the browser."""
+    return {
+        name: [_label(value, labels) for value in members]
+        for name, members in (groups or {}).items()
+    }
+
+
 # What a hover popup may hold, and which keys each part accepts.
 _DETAIL_KEYS = {"name", "rows", "blocks"}
 _MAX_POINTS = 5000  # per block: keeps a popup quick to fetch and draw
+_MAX_TABLE_ROWS = 200  # per table block
 
 
 def _bad_details(label: object, problem: str) -> StreamlitAPIException:
@@ -236,6 +247,33 @@ def _check_link(label: object, block: dict[str, Any]) -> None:
         raise _bad_details(label, "a 'link' block needs a non-empty string 'text'")
 
 
+def _check_table(label: object, block: dict[str, Any]) -> None:
+    columns, rows = block.get("columns"), block.get("rows")
+    if (
+        not isinstance(columns, (list, tuple))
+        or not columns
+        or not all(isinstance(c, str) for c in columns)
+    ):
+        raise _bad_details(
+            label, "a 'table' block needs 'columns' as a non-empty list of strings"
+        )
+    if (
+        not isinstance(rows, (list, tuple))
+        or len(rows) > _MAX_TABLE_ROWS
+        or not all(
+            isinstance(r, (list, tuple))
+            and len(r) == len(columns)
+            and all(isinstance(c, str) for c in r)
+            for r in rows
+        )
+    ):
+        raise _bad_details(
+            label,
+            f"a 'table' block needs 'rows' as up to {_MAX_TABLE_ROWS} lists of "
+            "strings, each as long as 'columns'",
+        )
+
+
 # One entry per popup block type: the keys it accepts and its checker. A new
 # block type is one entry here plus one file in viewer/src/blocks/.
 _BLOCKS: dict[str, tuple[set[str], Callable[[object, dict[str, Any]], None]]] = {
@@ -247,6 +285,7 @@ _BLOCKS: dict[str, tuple[set[str], Callable[[object, dict[str, Any]], None]]] = 
     "line": ({"type", "points", "x_range", "y_range"}, _check_plot),
     "image": ({"type", "src", "caption"}, _check_image),
     "link": ({"type", "href", "text"}, _check_link),
+    "table": ({"type", "columns", "rows"}, _check_table),
 }
 
 
@@ -298,7 +337,7 @@ def _hover(details: dict[int, dict[str, Any]] | None) -> dict[str, dict[str, Any
     return checked
 
 
-def _hover_buckets(
+def hover_buckets(
     details: dict[int, dict[str, Any]] | None,
 ) -> dict[str, Any] | None:
     """Check the hover details and write them as files the browser fetches on hover.
@@ -338,8 +377,11 @@ def viewer(
     overlay: str | os.PathLike[str] | None = None,
     *,
     labels: dict[int, str] | None = None,
+    label_ids: Sequence[int] | None = None,
     details: dict[int, dict[str, Any]] | None = None,
-    selected: int | str | None = None,
+    hover_index: dict[str, Any] | None = None,
+    selected: int | str | list[int | str] | None = None,
+    groups: dict[str, list[int | str]] | None = None,
     window: tuple[float, float] | None = None,
     orientations: Sequence[str] = ORIENTATIONS,
     start: str | None = None,
@@ -355,6 +397,9 @@ def viewer(
     regions: str | os.PathLike[str] | None = None,
     show_popup: bool = True,
     hover_also: Sequence[tuple[Any, ...]] = (),
+    click_details: dict[int, dict[str, Any]] | None = None,
+    click_selects: bool = True,
+    highlight: bool = False,
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -385,6 +430,10 @@ def viewer(
     labels : dict or None
         Maps label numbers to names, shown on hover. Unnamed labels show as
         "Label N". In heatmap mode they name the ``regions``.
+    label_ids : sequence of int or None
+        The label numbers that occur in ``overlay`` or ``regions``, if known. If
+        this is ``None`` (default), the browser finds them by reading the whole
+        volume, which takes seconds for a large scan with many labels.
     details : dict or None
         Maps a label number to what the hover popup shows for it:
         ``{"name": str, "rows": [[label, value], ...], "blocks": [...]}``. Only a
@@ -405,17 +454,32 @@ def viewer(
         - ``{"type": "link", "href": url, "text": str}``: a link that opens in a
           new tab. ``href`` follows the same rule as ``src``.
 
+        - ``{"type": "table", "columns": [str, ...], "rows": [[str, ...], ...]}``:
+          a small table with a header row; up to 200 rows, each as long as
+          ``columns``.
+
         Each block takes up to 5000 points. Unknown keys or block types raise an
         error, so a typo does not silently show nothing. The details are not sent
         with the page: the browser fetches them in small batches when the pointer
         first reaches a label, so tens of thousands of labels stay fast.
         Over a heatmap they are keyed by region: hovering shows the region's
         name and the value, then that region's rows and blocks.
-    selected : int, str or None
-        A label number or name. If set, only that label stays visible and the view
-        scrolls to it. Changing it does not reload the volumes. If this is
-        ``None`` (default), all labels are shown. In heatmap mode it selects a
-        region of ``regions``: only its outline is drawn.
+    hover_index : dict or None
+        What ``hover_buckets(details)`` returned for the details to show, to reuse
+        across reruns instead of passing ``details`` again; the two cannot be
+        combined. If this is ``None`` (default), ``details`` are used.
+    selected : int, str, list or None
+        A label number or name, or a list of them. If set, only those labels stay
+        visible and the view scrolls to the last one. Changing it does not reload
+        the volumes. If this is ``None`` (default) or ``[]``, all labels are shown.
+        In heatmap mode it selects regions of ``regions``: only their outlines
+        are drawn.
+    groups : dict or None
+        Maps a group name to its label numbers or names, for example
+        ``{"Organs": ["Liver", "Spleen"], "Skeleton": [20, 21]}``. Each group
+        shows as a chip above the image. Clicking a chip selects all of its labels,
+        or deselects them if they are all selected already. An unknown name
+        raises an error. If this is ``None`` (default), no chips are shown.
     window : tuple of float, or None
         The initial display range (lower, upper) of ``image``, for example
         ``(-160, 240)`` for soft tissue on a CT. If this is ``None`` (default),
@@ -483,6 +547,22 @@ def viewer(
         ``details``, adds that label's rows and blocks after the row; it is
         fetched on first hover, like ``details``. The volumes are loaded but not
         drawn, and may use their own grid. Empty (default) adds nothing.
+    click_details : dict or None
+        Shaped like ``details``. When given, clicking a label (or a region under
+        a heatmap) pins a popup with that label's entry at the click. It stays
+        until its x button, Escape, a click on the background or a click on the
+        same label; its links and pictures can be clicked. While a popup is
+        pinned, hovering opens no other popup. The entries are fetched per
+        bucket like ``details``, and identical entries share files. ``None``
+        (default) pins nothing.
+    click_selects : bool
+        Whether a click selects the label under it. If this is ``False``, the
+        selection only changes through ``selected``, and the click is still
+        reported to ``on_click``. This is ``True`` by default.
+    highlight : bool
+        Whether hovering a label draws it bright and dims the others, while
+        nothing is selected. Needs a label overlay, not a heatmap.
+        This is ``False`` by default.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -499,9 +579,16 @@ def viewer(
     -------
     ComponentResult
         ``result.click`` holds the last click, as above, or ``None``.
-        ``result.selected`` holds the selected label number, or ``None`` when
-        every label is shown. Clicking a label selects it and clicking the
-        background clears it; passing a different ``selected`` replaces it.
+        ``result.selection`` holds the list of selected label numbers, in the
+        order they were selected, or ``[]`` when every label is shown. Clicking a
+        label selects only it, and clicking the background clears the list.
+        Cmd-, Ctrl- or Shift-clicking a label adds or removes it. Only the
+        selected labels stay visible.
+        ``result.selected`` holds the most recently selected label number, the
+        last item of ``result.selection``, or ``None`` when it is empty. Passing
+        a different ``selected`` replaces the whole selection with it. Passing
+        back ``result.selected`` or ``result.selection`` itself, for example to
+        keep a dropdown in sync, keeps the selection as it is.
 
     Examples
     --------
@@ -537,6 +624,31 @@ def viewer(
             "overlay, pass the label volume as overlay.",
             error_id="viewer-regions-without-heatmap",
         )
+    if hover_index is not None and details is not None:
+        raise StreamlitAPIException(
+            "vz.viewer takes either details or hover_index, not both.",
+            error_id="viewer-details-and-hover-index",
+        )
+    for flag, value in (("click_selects", click_selects), ("highlight", highlight)):
+        if not isinstance(value, bool):
+            raise StreamlitAPIException(
+                f"vz.viewer {flag} must be True or False, got {value!r}.",
+                error_id=f"viewer-{flag.replace('_', '-')}-invalid",
+            )
+    if highlight and (overlay is None or overlay_type == "heatmap"):
+        raise StreamlitAPIException(
+            "vz.viewer highlight needs a label overlay: pass the label volume as "
+            "overlay, without overlay_type='heatmap'.",
+            error_id="viewer-highlight-without-labels",
+        )
+    if click_details and (
+        overlay is None or (overlay_type == "heatmap" and regions is None)
+    ):
+        raise StreamlitAPIException(
+            "vz.viewer click_details needs labels to click: a label overlay, or "
+            "regions under a heatmap.",
+            error_id="viewer-click-details-without-labels",
+        )
     also = []
     for entry in hover_also:
         title, path, also_names, *more = entry
@@ -558,11 +670,16 @@ def viewer(
                 "title": title,
                 "url": _url(path),
                 "labels": {str(n): name for n, name in also_names.items()},
-                "hover": _hover_buckets(also_details) if also_details else None,
+                "hover": hover_buckets(also_details) if also_details else None,
             }
         )
     names = labels or {}
-    chosen = None if selected is None else _label(selected, names)
+    if isinstance(selected, list):
+        chosen = [_label(value, names) for value in selected]
+        sent: int | list[int] | None = chosen
+    else:
+        sent = None if selected is None else _label(selected, names)
+        chosen = [] if sent is None else [sent]
     mount = st.components.v2.component(
         "vizlish.viewer", js="viewer-*.js", isolate_styles=False
     )
@@ -572,6 +689,7 @@ def viewer(
             "base_url": _url(image),
             "mask_url": _url(overlay) if overlay is not None else None,
             "labels": {str(number): name for number, name in names.items()},
+            "label_ids": sorted(label_ids) if label_ids is not None else None,
             "window": list(window) if window else None,
             "overlay_type": overlay_type,
             "overlay_window": list(overlay_window) if overlay_window else None,
@@ -583,15 +701,20 @@ def viewer(
             "colormap": _colormap(colormap) if colormap is not None else None,
             "overlay_label": overlay_label,
             "regions_url": _url(regions) if regions is not None else None,
-            "selected": chosen,
+            "selected": sent,
+            "groups": _groups(groups, names),
             "orientations": list(orientations),
             "start": start or orientations[0],
-            "hover": _hover_buckets(details),
+            "hover": hover_index if hover_index is not None else hover_buckets(details),
             "show_popup": show_popup,
+            "click_hover": hover_buckets(click_details),
+            "click_selects": click_selects,
+            "highlight": highlight,
             "also": also,
         },
         height=height,
-        default={"selected": chosen},
+        default={"selected": chosen[-1] if chosen else None, "selection": chosen},
         on_click_change=on_click or (lambda: None),
         on_selected_change=lambda: None,
+        on_selection_change=lambda: None,
     )

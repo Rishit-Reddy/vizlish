@@ -19,18 +19,19 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 
 | Folder / file | What it does |
 |---|---|
-| `models.py` | `Spec`: `vizlish`, `page`, `sources`, `views` (view name to view), `layout` |
+| `models.py` | `Spec`: `vizlish`, `page`, `facets`, `sources`, `views` (view name to view), `layout` |
+| `facets.py` | `facets:`: the `Facet` model, `{name}` filling (`fill`, `expand`), which facets a view uses (`used_by`), the pickers and the load checks; a leaf module the sources and context import |
 | `layout.py` | `layout:` rows: reads and checks the YAML shapes itself (not `build`), checks every view is placed once, places views with `st.columns` |
-| `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions |
+| `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions; a bare list fills a list-valued `shorthand` field (`model: [m1, m2]`) |
 | `sources.py` | `kind: volume / labels / table / map / colormap`; paths stay inside the study folder; colour map files are read at load |
 | `../_nrrd.py` | reads `.nrrd` volumes and writes the NIfTI copy `vz.viewer` serves (LPS turned into RAS, cached per server process) |
-| `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables |
-| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row); also `view_key(name)`, `selection_key(name)` |
+| `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables; `index_by_id` and `index_grouped` (long tables) are built once per file version and shared, so treat them as read-only |
+| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.table_groups` (long tables), `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row, times `ctx.split`), `ctx.choice` (facet -> value), `ctx.copy`; also `view_key(name, copy)`, `selection_key(name, copy)` |
 | `../_docs/` | `vizlish docs`: Guide (`YAML_Implementation.md`), Reference and JSON Schema (generated from the models), Example (a live study and its mistakes), and this page |
 | `views/` | one module per `type:` of view, listed in `views/__init__.py` |
-| `blocks/` | one module per `type:` of contents block (a viewer's `contents:`), listed in `blocks/__init__.py` |
-| `../_viewer.py` | `vz.viewer` and the popup block table it accepts (`_BLOCKS`); writes the popup details as JSON files of 256 labels that the browser fetches on first hover |
-| `viewer/src/blocks/` | one TypeScript file per popup block, listed in `blocks/index.ts` |
+| `blocks/` | one module per `type:` of contents block (a viewer's `contents:`), listed in `blocks/__init__.py`; `values.py` draws every map's values for a label from a long table |
+| `../_viewer.py` | `vz.viewer` and the popup block table it accepts (`_BLOCKS`, including `table`) and `label_ids`; writes the popup details (`details`, and `click_details` for the popup a click pins) as JSON files of 256 labels that the browser fetches on first hover |
+| `viewer/src/blocks/` | one TypeScript file per popup block (`table.ts` draws a header and rows), listed in `blocks/index.ts` |
 
 ## Views are named
 
@@ -53,14 +54,17 @@ With `layout:` every view is placed exactly once; at most 4 columns a row; nothi
 than row, column, stack. A new view needs nothing for layout: it is placed by name.
 
 The widget key of a view is `vz_view_<name>`
-(`view_key(name)`), so keys survive reordering. Errors use the name:
+(`view_key(name, ctx.copy)`), so keys survive reordering. Errors use the name:
 `views.scan.contents[1].path: ...`.
 
 ## Selection: how one view reads another
 
 A viewer records the label selected in it, by dropdown or by click (with or without
-`dropdown: true`), in `st.session_state[selection_key(name)]`. `ctx.selected(view_name)`
-returns that label id, or `None`. A view's `render` gets its own name as the third
+`dropdown: true`), in `st.session_state[selection_key(name, ctx.copy)]`. `ctx.selected(view_name)`
+returns that label id, or `None`. `ctx.copy` is empty except in a side-by-side facet
+copy (`sex=male`), where it is appended to every key as `@sex=male`; build a new
+view's widget and selection keys from `view_key(name, ctx.copy)` and
+`selection_key(name, ctx.copy)`, so the copies stay apart. A view's `render` gets its own name as the third
 argument: `render(view, ctx, name)`.
 
 For another view's contents there is no `ctx.contents`. `ctx.views[name]` is the checked
@@ -100,8 +104,8 @@ gets an empty description. Add a new feature to the Example study
 ## Rules
 
 - Every check collects errors with the YAML path (`views.scan.contents[1].path: ...`); never raise on the first one.
-- Paths are relative to `study.yaml`. Use `ctx.path(...)`; never open files another way.
-- `{id}` in a per-label path is the label id; a missing per-label file skips that label.
+- Paths are relative to `study.yaml`. Use `ctx.path(...)`, which also fills facets; never open files another way.
+- `{name}` in a path is a facet, filled by `ctx.path`; `{id}` in a per-label path is the label id; a missing per-label file skips that label.
 - Only aggregates go in a study folder. Per-subject data never does.
 - Small modules, one test file per module. Run only the related tests.
 
@@ -125,7 +129,7 @@ after the value (`withDetails` in `viewer/src/popup.ts`). Tests are in
 
 `layers:` is a list of `Layer` models (`_page/layers.py`): a labels source plus the
 viewer keys that belong to one mask (`layers.SETTINGS`: dropdown, dropdown label, hover,
-hover contents, contents). A viewer with `labels:` is one layer made of its own keys
+hover contents, click, contents). A viewer with `labels:` is one layer made of its own keys
 (`layers.of`), so the viewer code handles both the same way. With `layers:` those keys
 on the viewer are an error that says to move them into the layers. `views/viewer.py`
 draws a "Layer" radio switch (`_switch_layer`, named by each source's `title:`) and
@@ -173,8 +177,10 @@ it is already narrow (`panel.plots_per_row`). Tables and links stay full width i
 `{type: forest, source, label, estimate, low, high, reference, log, highlight, where}` and
 `{type: line, source, x, y, series, band: [low, high], for, where}` draw a long results
 table (one row per organ, sex, model, ...) with `st.vega_lite_chart`. `where:` keeps the
-rows whose columns hold the given values, e.g. `{sex: male, model: M3}`; facets (#33) can
-fill these later. The table's `key` column (default `id`) links a row to a label:
+rows whose columns hold the given values, e.g. `{sex: male, model: M3}`. A `{facet}` in a
+value is filled from the choice the chart is drawn for (`charts.rows`), and the load check
+tries every value of it (`charts.check_table`); a chart naming a compared viewer (`for:`,
+`highlight:`) is drawn once per value with it. The table's `key` column (default `id`) links a row to a label:
 `highlight: scan` marks the rows of the label selected in `scan`, and `for: scan` (field
 `of`, since `for` is a Python keyword) draws only that label's rows. Empty and `NA` cells
 are left out. Shared reading and checks are in `charts.py`: an unknown column lists the
@@ -182,25 +188,85 @@ table's columns (did you mean), a `where` value no row has lists the values ther
 text cell in a number column is named. Tests: `vizlish_page_view_forest_test.py` and
 `vizlish_page_view_line_test.py`. `examples/t2d_organ/` draws both per sex.
 
+## Facets (built)
+
+`facets:` maps a name to a `Facet` (`facets.py`): `values` and `compare`. `render` draws a
+picker per non-compared facet (`facets.pickers`, radio key `vz_facet_<name>`) and builds
+the `Context` with the choice. `Context.path` fills `{name}` in every path, so sources,
+names files, colour maps, tables and contents pictures all follow the choice.
+`facets.used_by(view, views, sources)` finds the facets a view shows, following source
+names and a panel's `of`. For the compared facet `render._side_by_side` draws a view once
+per value with `dataclasses.replace(ctx, choice=..., copy="sex=male", split=n)`.
+`split` widens `ctx.row_width`, so pictures stack in the narrow copies.
+Only the first side-by-side view on the page gets the "Sex: male" heading per column;
+the later ones keep the same columns in the same order (`_side_by_side(heading=...)`).
+
+Load checks (`facets.check`, `facets.check_paths`, `sources.check_sources`): a `{name}`
+that is no facet, `{id}` in a source path, `compare` on more than one facet, a facet
+named `id`, and the combinations that have no file. A literal `{word}` in a file name
+cannot be written. Tests: `vizlish_page_facets_test.py`; example: `examples/facets/`.
+Facet values written as whole numbers (`res: [100, 1000]`) are read as text: `build`
+converts the fields a model lists in `whole_numbers_as_text`.
+
+## Supervoxels (built)
+
+Study 4 (#35) is a `res` facet inside a labels source plus the `values` block
+(`blocks/values.py`). `values` reads a long table through `ctx.table_groups` and gives a
+`table` popup block (`{"columns": [...], "rows": [[...]]}`, at most 200 rows) that
+`viewer/src/blocks/table.ts` draws; on the page it is one `st.dataframe`. Its load check
+reads the header of every facet combination of the table path and names a missing `by` or
+`columns` entry (did you mean). A popup block dict has a `type`; the plain rows part has not,
+which is how `views/viewer._details` tells them apart.
+
+When the shown labels file changes (a facet switched), `views/viewer.render` clears the
+selection and the dropdowns, as `on_layer` does for a layer switch.
+
+Speed at 20,000 labels, measured on `examples/supervoxels/` (numbers in its README):
+- `tables.index_by_id` / `index_grouped` replace a per-label copy of every row; without
+  them 200 labels took 12 s.
+- `views/viewer._cached_hover_index` keeps the hover index (the bucket files) across reruns,
+  keyed on the study folder, blocks, labels source, facet choice and the change time of the
+  names file and every table read. Blocks that look for a file per label (`image`) are not
+  cached. A click's Python rerun went from 0.95 s to 0.02 s.
+- `label_ids` (from the names table) lets the browser skip two passes over the label volume
+  on load (200 to 235 ms at 70.8 M voxels, 5 ms after). The centre of a label is found when it
+  is selected (`labels.anchorOf`), one extra pass per selection (about 100 ms more at 70.8 M voxels).
+- The names (576 KB at 20,000) are still sent as `labels` with the viewer data: an unchanged
+  component value is not resent on a rerun (a click's websocket traffic was a few KB), so
+  they were not moved to a file.
+- Switching resolution still reloads the image (a new mount). Loading only the new overlay
+  stays under "Faster layer switch".
+
+## Hover and click modes (built)
+
+`click: popup | panel | none` is a layer key (in `layers.SETTINGS`); `highlight: true` is
+a viewer key only. `views/viewer.py` maps them to `vz.viewer`: `click: popup` sends the
+layer's `contents` as `click_details`, `click: none` sets `click_selects=False` (and
+`on_click` returns early), `highlight` is `highlight`. `_check_click` names `popup`
+without `contents` and `panel` without a panel view whose `of` is the viewer
+(`panel.has_panel`); `_check_highlight` refuses a `map` and a viewer without labels.
+Contents stay on the page whatever `click` is, since a dropdown pick has no pointer to pin
+a popup at.
+
+In the browser, `createPopup(..., pinLookup)` in `viewer/src/popup.ts` pins a popup on a
+click (`pinAfterClick` decides: the background or the same label unpins, another label
+pins). A pinned popup takes pointer events and shows an x button; hover popups do
+nothing while it is pinned. `hide` leaves a pin alone, `close` removes it (selection
+changes, Escape, the x button). `viewer.ts` pins after applying the selection, which
+closes any popup. `highlight` is `labels.highlight(label)` in `viewer/src/labels.ts`:
+per-segment fill opacity through Cornerstone's `segmentation.config.style`, only while
+nothing is selected. Labels numbered above 255 are not dimmed: Cornerstone builds the
+labelmap colour table from at most 256 entries (`labelmapDisplay.js`).
+Tests: `vizlish_viewer_test.py`, `vizlish_page_views_test.py`, `popup.test.ts`.
+
 ## Open work (built on this foundation)
 
 D (orientations) is built: a viewer's `orientations` and `start` pass through `vz.viewer`
-to `viewer/src/views.ts`; C adds its parameters next to them.
-
-### C. Hover and click modes on the viewer (#30)
-
-- **Goal:** choose what hovering and clicking do.
-- **YAML:** `click: popup | panel | none`. Built: `hover: none | name | contents` (default `name`).
-- **Files:** `views/viewer.py` (fields, checks, pass on), `lib/vizlish/_viewer.py` (new parameter), `viewer/src/popup.ts`.
-- **Errors:** `hover: contents` or `click: popup` without `contents`; `click: panel` with no panel view whose `of` is this view (needs B).
-- **Tests:** model and check tests, `vizlish_viewer_test.py` for the parameter, `popup.test.ts`.
+to `viewer/src/views.ts`.
 
 ### Other open items
 
 - A faster layer switch: load only the new layer, not the scan again.
-- Facets: `{sex}` in paths, pickers, side by side (#33).
-- Supervoxels: one popup with every map's beta/p (#35). Popup details already load per label
-  on hover, so 20k labels stay quick (`examples/support/supervoxel_stress`).
 - Python hook: custom views and computed sources referenced by name (#41).
 
 The lab's own folder layout (their Nov 2026 data-structure slide) is the convention;

@@ -1,4 +1,5 @@
 import type { ColormapFile } from "./heatmap"
+import type { Passed } from "./helpers"
 import type { HoverIndex } from "./labels"
 import type { Orientation } from "./views"
 
@@ -6,6 +7,7 @@ export interface ViewerData {
   base_url: string
   mask_url?: string
   labels?: Record<string, string> // label value -> display name
+  label_ids?: number[] | null // the label values the overlay (or regions) hold, if known; null: the browser reads them from the volume
   window?: [number, number] // initial display range [lower, upper], e.g. CT HU
   overlay_type?: "segmentation" | "heatmap" | null // how to draw the overlay; null means segmentation
   overlay_window?: [number, number] | null // heatmap display range, e.g. [0.88, 1.12]
@@ -17,11 +19,15 @@ export interface ViewerData {
   colormap?: ColormapFile | null // heatmap colour map read from a file; null uses the built-in scale
   overlay_label?: string | null // what a heatmap value means, shown with it on hover
   regions_url?: string | null // a label volume under a heatmap: names regions on hover, selects on click
-  selected?: number | null // show only this label and scroll to it; null shows all
   orientations?: Orientation[] // the orientation buttons offered, in order
   start?: Orientation // the orientation shown first
+  selected?: Passed // show only these labels and scroll to the last; null or [] shows all
+  groups?: Record<string, number[]> // chip name -> the labels it selects
   hover?: HoverIndex | null // where to fetch what the hover popup shows, per label
   show_popup?: boolean // false: hovering opens no popup; the readout line still updates
+  click_hover?: HoverIndex | null // what a click pins in a popup, per label; null pins nothing
+  click_selects?: boolean // false: a click does not change the selection
+  highlight?: boolean // hovering a label brightens it and dims the others
   also?: AlsoLabels[] | null // more label volumes named at the voxel under the pointer
 }
 

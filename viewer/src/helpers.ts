@@ -14,22 +14,61 @@ export function labelColor(index: number): Types.Color {
   return [f(0), f(8), f(4), 255]
 }
 
-// The selection after a click: a label selects it; background (0) or no
-// overlay (undefined) clears it.
-export function clickedSelection(label: number | undefined): number | null {
-  return label ? label : null
+// The selection after a click. A plain click on a label selects only it, and on
+// background (0) or without an overlay (undefined) clears it. An additive click
+// (Cmd, Ctrl or Shift held) toggles a label and leaves the list alone elsewhere.
+export function clickSelection(selection: number[], label: number | undefined, additive: boolean): number[] {
+  if (!additive) return label ? [label] : []
+  if (!label) return selection
+  return selection.includes(label) ? selection.filter((l) => l !== label) : [...selection, label]
 }
+
+// True when every label of a non-empty group is selected.
+export function groupActive(selection: number[], group: number[]): boolean {
+  return group.length > 0 && group.every((l) => selection.includes(l))
+}
+
+// A group chip removes its labels when they are all selected, and otherwise
+// adds the missing ones in the group's order.
+export function toggleGroup(selection: number[], group: number[]): number[] {
+  if (groupActive(selection, group)) return selection.filter((l) => !group.includes(l))
+  return [...selection, ...group.filter((l) => !selection.includes(l))]
+}
+
+// The most recently selected label, reported to Python as `selected`.
+export function lastSelected(selection: number[]): number | null {
+  return selection.length ? selection[selection.length - 1] : null
+}
+
+// The label to scroll to: the last one in `after` that was not in `before`.
+export function newestAdded(before: number[], after: number[]): number | undefined {
+  return after.filter((l) => !before.includes(l)).pop()
+}
+
+// What Python passes as `selected`: one label, a list of labels, or null.
+export type Passed = number | number[] | null
+
+export function passedLabels(passed: Passed): number[] {
+  if (Array.isArray(passed)) return passed
+  return passed === null ? [] : [passed]
+}
+
+const sameLabels = (a: number[], b: number[]) => a.length === b.length && a.every((l) => b.includes(l))
 
 // Python's `selected` replaces the viewer's selection only when it differs from
 // the value Python passed last time, so a rerun that passes the same value again
-// does not undo a click. `changed` says whether to report the new selection.
+// does not undo a click. A value that matches the viewer's own report (the whole
+// selection for a list, or its last label for a single value) is the page passing
+// that report back, so it keeps a multi-selection too. `changed` says whether to
+// report the new selection.
 export function passedSelection(
-  selection: number | null,
-  passed: number | null,
-  next: number | null,
-): { selection: number | null; passed: number | null; changed: boolean } {
-  if (next === passed) return { selection, passed, changed: false }
-  return { selection: next, passed: next, changed: true }
+  selection: number[],
+  passed: Passed,
+  next: Passed,
+): { selection: number[]; passed: Passed; changed: boolean } {
+  const echo = Array.isArray(next) ? sameLabels(next, selection) : next === lastSelected(selection)
+  if (JSON.stringify(next) === JSON.stringify(passed) || echo) return { selection, passed: next, changed: false }
+  return { selection: passedLabels(next), passed: next, changed: true }
 }
 
 

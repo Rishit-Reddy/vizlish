@@ -99,7 +99,7 @@ def long_results(found: list[Organ]) -> list[list[str]]:
         [
             str(label),
             name(key),
-            r["sex"],
+            r["sex"].capitalize(),  # "Male", like the file names a sex facet fills
             r["model"],
             r["measure"],
             f"{r['odds_ratio']:.4f}",
@@ -125,7 +125,7 @@ def age_curves(found: dict[str, list[Organ]]) -> list[list[str]]:
             rows.extend(
                 [
                     str(label),
-                    r["sex"],
+                    r["sex"].capitalize(),
                     r["group"],
                     str(r["age"]),
                     f"{r['mean_volume_ml']:.1f}",

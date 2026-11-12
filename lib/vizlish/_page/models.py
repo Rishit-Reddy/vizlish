@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 from typing import ClassVar
 
+from vizlish._page.facets import Facet  # noqa: TC001
 from vizlish._page.layout import Row  # noqa: TC001
 from vizlish._page.sources import Source  # noqa: TC001
 from vizlish._page.views import View  # noqa: TC001
@@ -125,6 +126,9 @@ class Spec:
 
     vizlish: int  # the format version; always 1
     page: Page  # about the page: title, summary and credits
+    facets: dict[str, Facet] = dataclasses.field(
+        default_factory=dict
+    )  # ways the results are split, like sex or model; `{name}` in a file path is the value chosen
     sources: dict[str, Source] = dataclasses.field(
         default_factory=dict
     )  # the study's files, each under a name you choose

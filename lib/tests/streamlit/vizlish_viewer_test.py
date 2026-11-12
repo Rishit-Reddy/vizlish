@@ -152,9 +152,14 @@ def test_viewer_registers_the_selection_as_state(
     labels = {1: "Spleen", 5: "Liver"}
     assert vz.viewer(volume, labels=labels, selected=selected, key="v") == "result"
     assert mounted["data"]["selected"] == expected
-    # The state starts at what Python passed, so result.selected is set on the first run.
-    assert mounted["default"] == {"selected": expected}
+    # The state starts at what Python passed, so result.selected and
+    # result.selection are set on the first run.
+    assert mounted["default"] == {
+        "selected": expected,
+        "selection": [] if expected is None else [expected],
+    }
     assert callable(mounted["on_selected_change"])
+    assert callable(mounted["on_selection_change"])
     assert callable(mounted["on_click_change"])
 
 
@@ -294,6 +299,74 @@ def test_regions_need_a_heatmap(mounted: dict[str, Any], volume: Path) -> None:
         vz.viewer(volume, volume, regions=volume)
 
 
+@pytest.mark.parametrize(
+    ("selected", "expected"), [([], []), ([5, "Spleen"], [5, 1]), (["Liver"], [5])]
+)
+def test_viewer_accepts_a_list_as_the_selection(
+    mounted: dict[str, Any],
+    volume: Path,
+    selected: list[int | str],
+    expected: list[int],
+) -> None:
+    """A list selects several labels; result.selected is the last of them."""
+    labels = {1: "Spleen", 5: "Liver"}
+    vz.viewer(volume, labels=labels, selected=selected, key="v")
+    assert mounted["data"]["selected"] == expected
+    assert mounted["default"] == {
+        "selected": expected[-1] if expected else None,
+        "selection": expected,
+    }
+
+
+def test_viewer_rejects_an_unknown_name_in_the_selection(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    with pytest.raises(StreamlitAPIException, match="Kidney"):
+        vz.viewer(volume, labels={5: "Liver"}, selected=["Liver", "Kidney"], key="v")
+    assert mounted == {}
+
+
+def test_viewer_resolves_group_names_to_label_numbers(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Groups may mix names and numbers; the browser gets numbers only."""
+    labels = {1: "Spleen", 5: "Liver", 20: "Femur"}
+    groups: dict[str, list[int | str]] = {
+        "Organs": ["Liver", 1],
+        "Skeleton": [20],
+        "Empty": [],
+    }
+    vz.viewer(volume, labels=labels, groups=groups, key="v")
+    assert mounted["data"]["groups"] == {
+        "Organs": [5, 1],
+        "Skeleton": [20],
+        "Empty": [],
+    }
+
+
+def test_viewer_without_groups_sends_no_chips(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """With no groups, the browser gets an empty table and shows no chips."""
+    vz.viewer(volume, key="v")
+    assert mounted["data"]["groups"] == {}
+
+
+def test_viewer_rejects_an_unknown_name_in_a_group(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A typo in a group raises the same error as an unknown ``selected``."""
+    with pytest.raises(StreamlitAPIException, match="Kidney") as error:
+        vz.viewer(
+            volume,
+            labels={5: "Liver"},
+            groups={"Organs": ["Liver", "Kidney"]},
+            key="v",
+        )
+    assert error.value.error_id == "viewer-unknown-label"
+    assert mounted == {}
+
+
 def _fetch_hover(client: TestClient, hover: dict[str, Any]) -> dict[str, Any]:
     """Fetch every bucket the viewer was given, as the browser would on hover."""
     entries: dict[str, Any] = {}
@@ -363,7 +436,7 @@ def test_hover_buckets_survive_sessions_writing_the_same_bucket_at_once(
     def write() -> None:
         start.wait()
         try:
-            results.append(_viewer._hover_buckets(details))
+            results.append(_viewer.hover_buckets(details))
         except BaseException as exc:
             errors.append(exc)
 
@@ -385,6 +458,26 @@ def test_hover_dir_is_private_to_the_server_user() -> None:
     assert folder.is_dir()
     assert stat.S_IMODE(folder.stat().st_mode) == 0o700
     assert _viewer._hover_dir() == folder
+
+
+def test_viewer_sends_the_label_ids_sorted_or_none(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    vz.viewer(volume, key="v")
+    assert mounted["data"]["label_ids"] is None
+    vz.viewer(volume, label_ids=[5, 1, 3], key="v")
+    assert mounted["data"]["label_ids"] == [1, 3, 5]
+
+
+def test_viewer_takes_a_prebuilt_hover_index_but_not_with_details(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    details = {1: {"name": "Spleen"}}
+    index = _viewer.hover_buckets(details)
+    vz.viewer(volume, hover_index=index, key="v")
+    assert mounted["data"]["hover"] == index
+    with pytest.raises(StreamlitAPIException, match="details or hover_index"):
+        vz.viewer(volume, details=details, hover_index=index, key="v")
 
 
 def test_viewer_without_details_sends_no_hover(
@@ -600,3 +693,73 @@ def test_viewer_serves_hover_also_details_in_buckets(
     hover = mounted["data"]["also"][0]["hover"]
     assert hover is not None
     assert set(hover) >= {"bucket_size", "urls"}
+
+
+def test_viewer_sends_click_settings_with_defaults(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A click selects and pins nothing unless told otherwise."""
+    vz.viewer(volume, volume, key="v")
+    assert mounted["data"]["click_hover"] is None
+    assert mounted["data"]["click_selects"] is True
+    assert mounted["data"]["highlight"] is False
+    vz.viewer(volume, volume, click_selects=False, highlight=True, key="w")
+    assert mounted["data"]["click_selects"] is False
+    assert mounted["data"]["highlight"] is True
+
+
+def test_viewer_serves_click_details_in_buckets(
+    mounted: dict[str, Any], volume: Path, client: TestClient
+) -> None:
+    """Click details are served like hover details; identical ones share files."""
+    details = {5: {"name": "Liver", "rows": [["Volume", "1.4 L"]]}}
+    vz.viewer(volume, volume, details=details, click_details=details, key="v")
+    click = mounted["data"]["click_hover"]
+    assert set(click["urls"]) == {"0"}
+    assert _fetch_hover(client, click) == {"5": details[5]}
+    assert click["urls"] == mounted["data"]["hover"]["urls"]
+
+
+def test_viewer_rejects_malformed_click_details(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Click details are checked like hover details."""
+    with pytest.raises(StreamlitAPIException, match="details for label 5"):
+        vz.viewer(volume, volume, click_details={5: {"rows": []}}, key="v")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        pytest.param({"click_selects": "yes"}, "click_selects must be", id="selects"),
+        pytest.param({"highlight": 1}, "highlight must be", id="highlight-not-bool"),
+        pytest.param(
+            {"overlay": None, "highlight": True},
+            "highlight needs a label overlay",
+            id="highlight-without-overlay",
+        ),
+        pytest.param(
+            {"overlay_type": "heatmap", "highlight": True},
+            "highlight needs a label overlay",
+            id="highlight-on-heatmap",
+        ),
+        pytest.param(
+            {"overlay": None, "click_details": {5: {"name": "Liver"}}},
+            "click_details needs labels",
+            id="details-without-overlay",
+        ),
+        pytest.param(
+            {"overlay_type": "heatmap", "click_details": {5: {"name": "Liver"}}},
+            "click_details needs labels",
+            id="details-under-heatmap-without-regions",
+        ),
+    ],
+)
+def test_viewer_rejects_bad_click_settings(
+    mounted: dict[str, Any], volume: Path, kwargs: dict[str, Any], match: str
+) -> None:
+    """A click setting that cannot work is an error, and nothing is mounted."""
+    kwargs = {"overlay": volume, **kwargs}
+    with pytest.raises(StreamlitAPIException, match=match):
+        vz.viewer(volume, key="v", **kwargs)
+    assert not mounted

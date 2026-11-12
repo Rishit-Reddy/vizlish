@@ -6,123 +6,73 @@ page:
   credits:
     data_terms: "The CT scans come from the course dataset and are not for sharing. Every T2D and GWAS number is synthetic."
 
+# Every view below that uses `{sex}` (directly or through a source or viewer) is
+# drawn once per sex, side by side: male left, female right.
+facets:
+  sex: {values: [Male, Female], compare: true}
+
 sources:
-  female_ct: {kind: volume, path: Volumes/Female_CT.nii.gz}
-  male_ct: {kind: volume, path: Volumes/Male_CT.nii.gz}
-  female_organs:
-    kind: labels
-    path: Volumes/Female_Organ_Mask.nii.gz
-    names: Organwise_Data/Organ_Mask_Names.txt
-    title: Organs
-  male_organs:
-    kind: labels
-    path: Volumes/Male_Organ_Mask.nii.gz
-    names: Organwise_Data/Organ_Mask_Names.txt
-    title: Organs
-  # Two more masks of the same scans, shown with a switch above each viewer.
-  female_tissues: {kind: labels, path: Volumes/Female_Tissues.nii.gz, names: Organwise_Data/Tissue_Names.txt, title: Tissues}
-  male_tissues: {kind: labels, path: Volumes/Male_Tissues.nii.gz, names: Organwise_Data/Tissue_Names.txt, title: Tissues}
-  female_regions: {kind: labels, path: Volumes/Female_Body_Regions.nii.gz, names: Organwise_Data/Body_Region_Names.txt, title: Body regions}
-  male_regions: {kind: labels, path: Volumes/Male_Body_Regions.nii.gz, names: Organwise_Data/Body_Region_Names.txt, title: Body regions}
-  female_measured: {kind: table, path: Organwise_Data/Measurements_Female.txt}
-  male_measured: {kind: table, path: Organwise_Data/Measurements_Male.txt}
-  female_t2d: {kind: table, path: Organwise_Data/T2D_Female.txt}
-  male_t2d: {kind: table, path: Organwise_Data/T2D_Male.txt}
+  ct: {kind: volume, path: "Volumes/{sex}_CT.nii.gz"}
+  organs: {kind: labels, path: "Volumes/{sex}_Organ_Mask.nii.gz", names: Organwise_Data/Organ_Mask_Names.txt, title: Organs}
+  tissues: {kind: labels, path: "Volumes/{sex}_Tissues.nii.gz", names: Organwise_Data/Tissue_Names.txt, title: Tissues}
+  regions: {kind: labels, path: "Volumes/{sex}_Body_Regions.nii.gz", names: Organwise_Data/Body_Region_Names.txt, title: Body regions}
+  measured: {kind: table, path: "Organwise_Data/Measurements_{sex}.txt"}
+  t2d: {kind: table, path: "Organwise_Data/T2D_{sex}.txt"}
   # Long tables: one row per organ, sex, model and measure, or per organ, sex, group and age.
   t2d_results: {kind: table, path: Organwise_Data/T2D_results.txt}
   age_curves: {kind: table, path: Organwise_Data/Age_curves.txt}
 
 views:
-  male:
+  scan:
     type: viewer
-    title: Male
-    image: male_ct
+    image: ct
     window: [-160, 240]
-    layers:                     # a "Layer" switch above the scan
-      - labels: male_organs
+    highlight: true                 # while nothing is selected, dim the other labels on hover
+    layers:                         # a "Layer" switch above each scan
+      - labels: organs
         dropdown: true
         dropdown_label: Organ
-        hover: contents
-        hover_contents:
-          - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
-        contents:
-          - {type: rows, source: male_measured, columns: [Volume, Mean HU, HU range]}
+        hover: contents             # hovering shows the organ's numbers in a popup
+        hover_contents:             # only the tables; the plots stay in the panel
+          - {type: rows, source: measured, columns: [Volume, Mean HU, HU range]}
           - type: rows
-            source: male_t2d
+            source: t2d
+            columns: [T2D OR volume (M3), T2D p volume, T2D OR mean fat fraction (M3), T2D p mean fat fraction]
+        contents:
+          - {type: rows, source: measured, columns: [Volume, Mean HU, HU range]}
+          - type: rows
+            source: t2d
             columns: [T2D OR volume (M3), T2D p volume, T2D OR mean fat fraction (M3), T2D p mean fat fraction]
           - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
           - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
-      - labels: male_tissues   # own dropdown; add `contents:` here for per-tissue results
+      - labels: tissues             # add `contents:` here for per-tissue results
         dropdown: true
         dropdown_label: Tissue
         hover_also:                 # also name the organ under the pointer, with its volume
-          - labels: male_organs
+          - labels: organs
             contents:
-              - {type: rows, source: male_measured, columns: [Volume]}
-      - labels: male_regions
+              - {type: rows, source: measured, columns: [Volume]}
+      - labels: regions
         dropdown: true
         dropdown_label: Body region
-        hover_also: [male_organs]   # also name the organ under the pointer
-  female:
-    type: viewer
-    title: Female
-    image: female_ct
-    window: [-160, 240]
-    layers:                     # a "Layer" switch above the scan
-      - labels: female_organs
-        dropdown: true
-        dropdown_label: Organ
-        hover: contents
-        hover_contents:
-          - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
-        contents:
-          - {type: rows, source: female_measured, columns: [Volume, Mean HU, HU range]}
-          - type: rows
-            source: female_t2d
-            columns: [T2D OR volume (M3), T2D p volume, T2D OR mean fat fraction (M3), T2D p mean fat fraction]
-          - {type: image, path: "Organwise_Data/T2D_Forest_plot_{id}.png", caption: "Synthetic T2D odds ratios, models M1 to M3"}
-          - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.png", caption: Synthetic GWAS}
-      - labels: female_tissues   # own dropdown; add `contents:` here for per-tissue results
-        dropdown: true
-        dropdown_label: Tissue
-        hover_also:                 # also name the organ under the pointer, with its volume
-          - labels: female_organs
-            contents:
-              - {type: rows, source: female_measured, columns: [Volume]}
-      - labels: female_regions
-        dropdown: true
-        dropdown_label: Body region
-        hover_also: [female_organs]   # also name the organ under the pointer
+        hover_also: [organs]        # also name the organ under the pointer
 
-  male_details: {type: panel, of: male, empty: Select a region in the dropdown menu or click in the viewer.}
-  female_details: {type: panel, of: female, empty: Select a region in the dropdown menu or click in the viewer.}
+  details: {type: panel, of: scan, empty: Select a region in the dropdown menu or click in the viewer.}
 
-  male_curve:
+  curve:
     type: line
-    title: "Male: mean organ volume by age (synthetic)"
+    title: Mean organ volume by age (synthetic)
     source: age_curves
     x: age
     y: mean_volume_ml
     series: group
     band: [ci_low, ci_high]
-    for: male
-    where: {sex: male}
-    empty: Select an organ to see its volume by age.
-  female_curve:
-    type: line
-    title: "Female: mean organ volume by age (synthetic)"
-    source: age_curves
-    x: age
-    y: mean_volume_ml
-    series: group
-    band: [ci_low, ci_high]
-    for: female
-    where: {sex: female}
-    empty: Select an organ to see its volume by age.
+    for: scan                       # the organ selected in this sex's scan
+    where: {sex: "{sex}"}           # this sex's rows
 
-  male_ors:
+  ors:
     type: forest
-    title: "Male: T2D odds ratio per organ, volume, model M3 (synthetic)"
+    title: T2D odds ratio per organ, volume, model M3 (synthetic)
     source: t2d_results
     label: name
     estimate: odds_ratio
@@ -130,23 +80,11 @@ views:
     high: ci_high
     reference: 1
     log: true
-    highlight: male
-    where: {sex: male, model: M3, measure: Vol}
-  female_ors:
-    type: forest
-    title: "Female: T2D odds ratio per organ, volume, model M3 (synthetic)"
-    source: t2d_results
-    label: name
-    estimate: odds_ratio
-    low: ci_low
-    high: ci_high
-    reference: 1
-    log: true
-    highlight: female
-    where: {sex: female, model: M3, measure: Vol}
+    highlight: scan                 # marks the organ selected in this sex's scan
+    where: {sex: "{sex}", model: M3, measure: Vol}   # one row per organ
 
 layout:
-  - {columns: [male, female]}
-  - {columns: [male_details, female_details]}
-  - {columns: [male_curve, female_curve]}
-  - {columns: [male_ors, female_ors]}
+  - [scan]
+  - [details]
+  - [curve]
+  - [ors]
