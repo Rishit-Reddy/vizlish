@@ -87,14 +87,19 @@ def _side_by_side(
     name: str,
     facet_name: str,
     facet: facets.Facet,
+    *,
+    heading: bool = True,
 ) -> None:
     """Draw the view once per value of the compared facet, in columns.
 
     Each copy gets its own widget keys, so picking in one leaves the others alone.
+    ``heading`` names each column ("Sex: Male"); the page shows it only above the
+    first such view, since the later ones keep the same columns in the same order.
     """
     for column, value in zip(st.columns(len(facet.values)), facet.values, strict=True):
         with column:
-            st.markdown(f"**{facets.label(facet_name)}: {value}**")
+            if heading:
+                st.markdown(f"**{facets.label(facet_name)}: {value}**")
             copy = dataclasses.replace(
                 ctx,
                 choice={**ctx.choice, facet_name: value},
@@ -144,13 +149,16 @@ def render(spec: Spec, *, page_config: bool = True) -> None:
     side = facets.compared(spec.facets)
     uses = {name: facets.used_by(name, spec.views, spec.sources) for name in spec.views}
 
+    headed: list[str] = []  # the side-by-side views drawn so far
+
     def draw(name: str) -> None:
         view = spec.views[name]
         module = REGISTRY[view.type]
         if side is None or side[0] not in uses[name]:
             module.render(view, ctx, name)
         else:
-            _side_by_side(view, module, ctx, name, *side)
+            _side_by_side(view, module, ctx, name, *side, heading=not headed)
+            headed.append(name)
 
     if spec.layout:
         layout.place(spec.layout, draw)

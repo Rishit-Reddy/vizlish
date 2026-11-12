@@ -179,3 +179,32 @@ def test_mistakes_are_named_with_their_path(
     """Each mistake points at its key and says what would fit."""
     study.write_text(_STUDY.replace(old, new), encoding="utf-8")
     assert problem in _problems(study)
+
+
+_FACETED = _STUDY.replace(
+    "sources:", "facets:\n  sex: [male, female]\nsources:"
+).replace("where: {sex: male, model: M1}", 'where: {sex: "{sex}", model: M1}')
+
+
+@pytest.mark.parametrize(
+    ("sex", "labels"), [("male", ["Liver", "Spleen"]), ("female", ["Liver"])]
+)
+def test_a_facet_in_where_keeps_the_chosen_values_rows(
+    study: Path, sex: str, labels: list[str]
+) -> None:
+    """`where: {sex: "{sex}"}` is filled from the facet the chart is drawn for."""
+    study.write_text(_FACETED, encoding="utf-8")
+    spec = vz.load(study)
+    ctx = Context(spec.root, spec.sources, spec.views, choice={"sex": sex})
+    assert [p["label"] for p in forest.points(spec.views["ors"], ctx, None)] == labels
+
+
+def test_a_facet_value_without_rows_is_named_at_load(study: Path) -> None:
+    """Every value of a facet in `where` must have rows; the one that has none is named."""
+    study.write_text(
+        _FACETED.replace("sex: [male, female]", "sex: [male, female, other]"),
+        encoding="utf-8",
+    )
+    problems = _problems(study)
+    assert "views.ors.where.sex: no row has 'other'" in problems
+    assert "'male'" not in problems.split("no row has", 1)[1].split(";", 1)[0]

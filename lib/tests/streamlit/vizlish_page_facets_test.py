@@ -365,14 +365,18 @@ def test_paths_are_filled_from_the_picked_value(
 def test_compare_draws_a_view_once_per_value_side_by_side(
     study: Path, calls: list[dict[str, Any]]
 ) -> None:
-    """The compared facet gives one copy per value, each with its heading and files."""
+    """The compared facet gives one copy per value with its own files.
+
+    Each column is headed once, above the first such view (the viewer); its panel
+    below keeps the same columns without repeating the heading.
+    """
     app = _run(study)
     viewers = _by_key(calls)
     assert viewers["vz_view_scan@sex=male"]["image"].name == "anatomy_male.nii.gz"
     assert viewers["vz_view_scan@sex=female"]["image"].name == "anatomy_female.nii.gz"
     headings = [m.value for m in app.markdown]
-    assert headings.count("**Sex: male**") == 2  # the viewer and its panel
-    assert headings.count("**Sex: female**") == 2
+    assert headings.count("**Sex: male**") == 1
+    assert headings.count("**Sex: female**") == 1
 
 
 def test_a_view_that_does_not_use_the_compared_facet_is_drawn_once(

@@ -177,8 +177,10 @@ it is already narrow (`panel.plots_per_row`). Tables and links stay full width i
 `{type: forest, source, label, estimate, low, high, reference, log, highlight, where}` and
 `{type: line, source, x, y, series, band: [low, high], for, where}` draw a long results
 table (one row per organ, sex, model, ...) with `st.vega_lite_chart`. `where:` keeps the
-rows whose columns hold the given values, e.g. `{sex: male, model: M3}`; facets (#33) can
-fill these later. The table's `key` column (default `id`) links a row to a label:
+rows whose columns hold the given values, e.g. `{sex: male, model: M3}`. A `{facet}` in a
+value is filled from the choice the chart is drawn for (`charts.rows`), and the load check
+tries every value of it (`charts.check_table`); a chart naming a compared viewer (`for:`,
+`highlight:`) is drawn once per value with it. The table's `key` column (default `id`) links a row to a label:
 `highlight: scan` marks the rows of the label selected in `scan`, and `for: scan` (field
 `of`, since `for` is a Python keyword) draws only that label's rows. Empty and `NA` cells
 are left out. Shared reading and checks are in `charts.py`: an unknown column lists the
@@ -196,6 +198,8 @@ names files, colour maps, tables and contents pictures all follow the choice.
 names and a panel's `of`. For the compared facet `render._side_by_side` draws a view once
 per value with `dataclasses.replace(ctx, choice=..., copy="sex=male", split=n)`.
 `split` widens `ctx.row_width`, so pictures stack in the narrow copies.
+Only the first side-by-side view on the page gets the "Sex: male" heading per column;
+the later ones keep the same columns in the same order (`_side_by_side(heading=...)`).
 
 Load checks (`facets.check`, `facets.check_paths`, `sources.check_sources`): a `{name}`
 that is no facet, `{id}` in a source path, `compare` on more than one facet, a facet

@@ -2,6 +2,9 @@
 
 The organ page of `../T2D_organ.py`, described only by `study.yaml`: a male and a
 female CT side by side, each with its organ segmentation and an organ dropdown.
+The page is written once: the facet `sex: {values: [Male, Female], compare: true}`
+fills `{sex}` in the file paths and in the charts' `where:`, and draws every view
+that uses it once per sex.
 Picking or clicking an organ shows, below that scan, its measurements, synthetic
 type 2 diabetes odds ratios, a forest plot across the adjustment models, and a
 synthetic Manhattan plot. Hovering shows the organ's name; a click pins its measurements and plots in a popup

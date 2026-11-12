@@ -12,6 +12,7 @@ import difflib
 import math
 from typing import TYPE_CHECKING
 
+from vizlish._page import facets as facets_
 from vizlish._page.sources import TableSource
 from vizlish._page.tables import read_table
 
@@ -38,12 +39,25 @@ def number(cell: str) -> float | None:
 def rows(
     ctx: Context, source: str, where: dict[str, str] | None
 ) -> list[dict[str, str]]:
-    """The table's rows, in file order, that hold every value in ``where``."""
+    """The table's rows, in file order, that hold every value in ``where``.
+
+    ``{facet}`` in a ``where`` value is filled from the current choice, so a chart
+    drawn once per facet value keeps that value's rows.
+    """
     table = ctx.sources[source]
     if not isinstance(table, TableSource):  # the loader checked this; a bug otherwise
         raise TypeError(f"source {source!r} is not a table")
     found = read_table(ctx.path(table.path))
-    return [r for r in found if all(r.get(c) == v for c, v in (where or {}).items())]
+    return _kept(found, _filled(where, ctx.choice))
+
+
+def _filled(where: dict[str, str] | None, choice: dict[str, str]) -> dict[str, str]:
+    """``where`` with ``{facet}`` in its values filled from ``choice``."""
+    return {c: facets_.fill(v, choice) for c, v in (where or {}).items()}
+
+
+def _kept(found: list[dict[str, str]], where: dict[str, str]) -> list[dict[str, str]]:
+    return [r for r in found if all(r.get(c) == v for c, v in where.items())]
 
 
 def label_id(row: dict[str, str], ctx: Context, source: str) -> int | None:
@@ -100,17 +114,23 @@ def check_table(
             )
     if len(errors) > before:
         return None
-    for column, value in (where or {}).items():
-        values = list(dict.fromkeys(r[column] for r in found))
-        if value not in values:
-            shown = ", ".join(values[:10]) + (", ..." if len(values) > 10 else "")
-            errors.append(
-                f"{path}.where.{column}: no row has {value!r}{_hint(value, values)}; "
-                f"it has {shown}"
-            )
+    # A `where` using a facet is checked for every value of it, e.g. Male and Female.
+    used = " ".join((where or {}).values())
+    choices = [choice for choice, _ in facets_.expand(used, ctx.facets)]
+    reported: set[tuple[str, str]] = set()
+    for choice in choices:
+        for column, value in _filled(where, choice).items():
+            values = list(dict.fromkeys(r[column] for r in found))
+            if value not in values and (column, value) not in reported:
+                reported.add((column, value))
+                shown = ", ".join(values[:10]) + (", ..." if len(values) > 10 else "")
+                errors.append(
+                    f"{path}.where.{column}: no row has {value!r}{_hint(value, values)}; "
+                    f"it has {shown}"
+                )
     if len(errors) > before:
         return None
-    return rows(ctx, source, where)
+    return [row for choice in choices for row in _kept(found, _filled(where, choice))]
 
 
 def check_numbers(
