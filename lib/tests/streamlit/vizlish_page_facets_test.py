@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import vizlish as vz
+from vizlish import _viewer
 from vizlish._page import facets
+from vizlish._page.context import Context, selection_key, view_key
+from vizlish._page.layout import Row
 
 from streamlit.errors import StreamlitAPIException
+from streamlit.testing.v1 import AppTest
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,10 +67,32 @@ def study(tmp_path: Path) -> Path:
         for model in _MODELS:
             (tmp_path / "Maps" / f"or_{sex}_{model}.nii.gz").write_bytes(b"nifti")
             (tmp_path / "Data" / f"t2d_{sex}_{model}.txt").write_text(
-                f"id\tOR\tp\n1\t{model}\t0.01\n", encoding="utf-8"
+                f"id\tOR\tp\n1\t{sex}-{model}\t0.01\n", encoding="utf-8"
             )
     (tmp_path / "study.yaml").write_text(_STUDY, encoding="utf-8")
     return tmp_path / "study.yaml"
+
+
+@pytest.fixture
+def calls(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Replace the viewer with a recorder, so no bundle or browser is needed."""
+    seen: list[dict[str, Any]] = []
+
+    def fake(image: Any, overlay: Any = None, **kwargs: Any) -> None:
+        seen.append({"image": image, "overlay": overlay, **kwargs})
+
+    monkeypatch.setattr(_viewer, "viewer", fake)
+    return seen
+
+
+def _run(file: Path) -> AppTest:
+    script = f"import vizlish as vz\nvz.render(vz.load({str(file)!r}))\n"
+    return AppTest.from_string(script, default_timeout=30).run()
+
+
+def _by_key(calls: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The latest call of each viewer key."""
+    return {call["key"]: call for call in calls}
 
 
 def _problems(file: Path) -> str:
@@ -245,3 +271,113 @@ def test_used_by_follows_sources_and_panels(study: Path) -> None:
     assert used("scan") == {"sex", "model"}
     assert used("details") == {"sex", "model"}
     assert used("plain") == frozenset()
+
+
+def test_keys_without_a_copy_are_unchanged() -> None:
+    """Without facets the widget keys are what they always were."""
+    assert view_key("scan") == "vz_view_scan"
+    assert selection_key("scan") == "vz_selected_scan"
+    assert view_key("scan", "sex=male") == "vz_view_scan@sex=male"
+    assert selection_key("scan", "sex=male") == "vz_selected_scan@sex=male"
+
+
+def test_a_copy_reports_its_split_width(study: Path) -> None:
+    """Side-by-side copies share their cell, so each is narrower than the cell."""
+    spec = vz.load(study)
+    row = (Row(columns=("a", "b")),)
+    alone = Context(spec.root, spec.sources, spec.views, row)
+    split = Context(spec.root, spec.sources, spec.views, row, split=2)
+    assert (alone.row_width("a"), split.row_width("a")) == (2, 4)
+    assert (alone.row_width("z"), split.row_width("z")) == (1, 2)
+
+
+def test_a_picker_is_drawn_for_each_picker_facet_only(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """The compared facet has no picker; the other one has a radio."""
+    app = _run(study)
+    assert not app.exception
+    assert [r.label for r in app.radio] == ["Model"]
+    assert app.radio[0].value == "m1"
+
+
+def test_a_one_value_facet_has_no_picker(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A facet with one value has nothing to choose."""
+    text = _STUDY.replace("model: [m1, m2]", "model: [m1]")
+    for sex in _SEXES:
+        (study.parent / "Maps" / f"or_{sex}_m2.nii.gz").unlink()
+        (study.parent / "Data" / f"t2d_{sex}_m2.txt").unlink()
+    study.write_text(text, encoding="utf-8")
+    assert not _run(study).radio
+
+
+def test_paths_are_filled_from_the_picked_value(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Picking the model re-draws the viewers on that model's files."""
+    app = _run(study)
+    assert {c["overlay"].name for c in calls[-3:] if c["key"] != "vz_view_plain"} == {
+        "or_male_m1.nii.gz",
+        "or_female_m1.nii.gz",
+    }
+    calls.clear()
+    app.radio[0].set_value("m2").run()
+    assert not app.exception
+    assert {c["overlay"].name for c in calls if c["key"] != "vz_view_plain"} == {
+        "or_male_m2.nii.gz",
+        "or_female_m2.nii.gz",
+    }
+
+
+def test_compare_draws_a_view_once_per_value_side_by_side(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """The compared facet gives one copy per value, each with its heading and files."""
+    app = _run(study)
+    viewers = _by_key(calls)
+    assert viewers["vz_view_scan@sex=male"]["image"].name == "anatomy_male.nii.gz"
+    assert viewers["vz_view_scan@sex=female"]["image"].name == "anatomy_female.nii.gz"
+    headings = [m.value for m in app.markdown]
+    assert headings.count("**Sex: male**") == 2  # the viewer and its panel
+    assert headings.count("**Sex: female**") == 2
+
+
+def test_a_view_that_does_not_use_the_compared_facet_is_drawn_once(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A view with no facet in its files has one copy and no heading."""
+    _run(study)
+    assert [c["key"] for c in calls].count("vz_view_plain") == 1
+
+
+def test_each_panel_copy_follows_its_viewer_copy(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Picking an organ in the female viewer fills only the female panel."""
+    app = _run(study)
+    assert [i.value for i in app.info] == [vz._page.views.panel.EMPTY] * 2
+    app.selectbox[1].select("Liver").run()
+    assert not app.exception
+    assert [s.value for s in app.subheader] == ["Liver"]
+    assert len(app.info) == 1
+    assert list(app.dataframe[0].value["Value"]) == ["female-m1", "0.01"]
+    assert app.session_state["vz_selected_scan@sex=female"] == 1
+    assert "vz_selected_scan@sex=male" not in app.session_state
+
+
+def test_compared_views_nest_columns_inside_their_layout_cell(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A compared view in a two-column row splits its own column in two."""
+    text = _STUDY.replace(
+        "layout:\n  - [scan]\n  - [details]\n  - [plain]\n",
+        "layout:\n  - [scan, plain]\n  - [details]\n",
+    )
+    study.write_text(text, encoding="utf-8")
+    app = _run(study)
+    assert not app.exception
+    assert len(app.columns) == 6  # the row's 2, the scan copies' 2, the panel copies' 2
+    (nested,) = app.columns[0].children.values()
+    assert [c.type for c in nested.children.values()] == ["column", "column"]

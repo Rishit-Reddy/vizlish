@@ -79,15 +79,15 @@ def of(view: Viewer) -> tuple[Layer, ...]:
     return ()
 
 
-def switch_key(view_name: str) -> str:
+def switch_key(view_name: str, copy: str = "") -> str:
     """The ``st.session_state`` key of the viewer's layer switch."""
-    return f"{view_key(view_name)}_layer"
+    return f"{view_key(view_name, copy)}_layer"
 
 
-def shown(view: Viewer, view_name: str) -> Layer | None:
+def shown(view: Viewer, view_name: str, copy: str = "") -> Layer | None:
     """The layer the viewer shows: the one picked on its switch, else the first."""
     layers = of(view)
-    picked = st.session_state.get(switch_key(view_name))
+    picked = st.session_state.get(switch_key(view_name, copy))
     return next((layer for layer in layers if layer.labels == picked), None) or (
         layers[0] if layers else None
     )
