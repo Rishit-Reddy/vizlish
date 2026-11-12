@@ -26,25 +26,34 @@ page:
     license: CC-BY-4.0
 sources:
   anatomy: {kind: volume, path: scan.nii.gz}
-  organs: {kind: labels, path: organs.nii.gz, names: organ_names.txt}
+  organs: {kind: labels, path: organs.nii.gz, names: organ_names.txt, title: Organs}
+  regions: {kind: labels, path: regions.nii.gz, names: region_names.txt, title: Body regions}
   results: {kind: table, path: results.txt, key: id}
   odds_ratio: {kind: map, path: odds_ratio.nii.gz, label: Odds ratio}
   or_colours: {kind: colormap, path: odds_ratio_colours.txt}
 views:
   scan:
     type: viewer
-    hover: contents
-    hover_contents:
-    - {type: rows, source: results, columns: [p]}
     image: anatomy
-    labels: organs
-    dropdown: true
-    dropdown_label: Organ
+    layers:                     # a "Layer" switch above the viewer
+      - labels: organs
+        dropdown: true
+        dropdown_label: Organ
+        hover: contents
+        hover_contents:
+          - {type: rows, source: results, columns: [p]}
+        contents:
+          - {type: rows, source: results, columns: [volume_ml, p]}
+          - {type: link, source: results, column: more, text: More about this organ}
+          - {type: image, path: "plot_{id}.png", caption: Manhattan plot (made-up)}
+      - labels: regions         # its own dropdown, and no contents
+        dropdown: true
+        dropdown_label: Side
+        hover_also:
+          - labels: organs
+            contents:
+              - {type: rows, source: results, columns: [p]}
 
-    contents:
-      - {type: rows, source: results, columns: [volume_ml, p]}
-      - {type: link, source: results, column: more, text: More about this organ}
-      - {type: image, path: "plot_{id}.png", caption: Manhattan plot (made-up)}
   odds:
     type: viewer
     title: Odds ratio per voxel
@@ -153,6 +162,17 @@ def _manhattan(rng: np.random.Generator, peak: float) -> np.ndarray:
     return rgb
 
 
+def _sides() -> np.ndarray:
+    """A second label volume: the torso's right (1) and left (2) halves.
+
+    x grows towards the patient's left, so the liver (low x) is on the right side.
+    """
+    torso = _ellipsoid((16, 16, 16), (14, 10, 14))
+    left = np.arange(_SIZE)[:, None, None] >= _SIZE // 2
+    sides = np.where(left, 2, 1).astype(np.uint8)
+    return np.where(torso, sides, 0).astype(np.uint8)
+
+
 def write_example(folder: Path) -> Path:
     """Write the data files and ``study.yaml`` into ``folder``; return the yaml path."""
     rng = np.random.default_rng(0)
@@ -166,6 +186,7 @@ def write_example(folder: Path) -> Path:
     image += rng.normal(0, 3, image.shape).astype(np.float32)
     _write_nifti(folder / "scan.nii.gz", image)
     _write_nifti(folder / "organs.nii.gz", labels)
+    _write_nifti(folder / "regions.nii.gz", _sides())
     _write_nifti(folder / "odds_ratio.nii.gz", _odds_ratio(labels, rng))
     for label, *_rest, p in _ORGANS:
         # A smaller p gives a taller peak, so each organ's plot looks different.
@@ -174,6 +195,7 @@ def write_example(folder: Path) -> Path:
     (folder / "organ_names.txt").write_text(
         "id\tname\n" + "".join(f"{i}\t{n}\n" for i, n, *_ in _ORGANS)
     )
+    (folder / "region_names.txt").write_text("id\tname\n1\tRight side\n2\tLeft side\n")
     (folder / "results.txt").write_text(
         "id\tname\tvolume_ml\tp\tmore\n"
         + "".join(

@@ -53,6 +53,16 @@ export function hoverContent(found: HoverLookup, name: string): Hover {
   return popupContent(found, name) ?? { name }
 }
 
+// A hover popup with `extra` rows after its own (e.g. "Organs: Liver") and `blocks`
+// after its own blocks. Where the popup shows nothing, they alone make an untitled one.
+export function withRows(hover: Hover | undefined, extra: [string, string][], blocks: Block[] = []): Hover | undefined {
+  if (!extra.length && !blocks.length) return hover
+  const base = hover ?? { name: "" }
+  const merged: Hover = { ...base, rows: [...(base.rows ?? []), ...extra] }
+  const allBlocks = [...(base.blocks ?? []), ...blocks]
+  return allBlocks.length ? { ...merged, blocks: allBlocks } : merged
+}
+
 // A map's hover popup (`base`: region name and value) with that region's details
 // after it: their rows, then their blocks, or a note while they load. Without
 // details, or where the map shows nothing, it stays as it was.
@@ -77,7 +87,7 @@ export function createPopup(
   labelName: (label: number) => string,
   signal: AbortSignal,
 ) {
-  let hovered: { e: MouseEvent; label: number | undefined } | undefined
+  let hovered: { e: MouseEvent; label: number | undefined; extra: [string, string][]; blocks: Block[] } | undefined
 
   const place = (e: MouseEvent) => {
     const box = stage.getBoundingClientRect()
@@ -102,11 +112,13 @@ export function createPopup(
   document.addEventListener("keydown", (e) => e.key === "Escape" && hide(), { signal })
 
   // Hover popup for the label under the cursor, also while another label is selected
-  // (and the others are hidden); nothing over the background.
-  const show = (e: MouseEvent, label: number | undefined) => {
-    const hover = label ? hoverContent(lookup(label), labelName(label)) : undefined
+  // (and the others are hidden), then the `extra` rows (other masks at that voxel).
+  // Over the background only the extra rows show, or nothing.
+  const show = (e: MouseEvent, label: number | undefined, extra: [string, string][] = [], blocks: Block[] = []) => {
+    const own = label ? hoverContent(lookup(label), labelName(label)) : undefined
+    const hover = withRows(own, extra, blocks)
     if (!hover) return hide()
-    hovered = { e, label }
+    hovered = { e, label, extra, blocks }
     draw(e, hover)
   }
 
@@ -123,7 +135,7 @@ export function createPopup(
     leave: hide,
     // Details arrived (or failed): redraw what the popup shows now.
     refresh() {
-      if (hovered) show(hovered.e, hovered.label)
+      if (hovered) show(hovered.e, hovered.label, hovered.extra, hovered.blocks)
     },
   }
 }

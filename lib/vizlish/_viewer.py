@@ -346,6 +346,7 @@ def viewer(
     overlay_label: str | None = None,
     regions: str | os.PathLike[str] | None = None,
     show_popup: bool = True,
+    hover_also: Sequence[tuple[Any, ...]] = (),
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -464,6 +465,13 @@ def viewer(
         Whether hovering opens a popup next to the pointer. If this
         is ``False``, no popup opens; the line under the viewer still shows the
         voxel, label name and value. This is ``True`` by default.
+    hover_also : sequence of (str, str or Path, dict) or (str, str or Path, dict, dict)
+        More label volumes to name at the voxel under the pointer, each as
+        ``(title, path, names)``: hovering adds a row such as ``Organs: Liver``
+        to the popup and the line under the viewer. A fourth item, shaped like
+        ``details``, adds that label's rows and blocks after the row; it is
+        fetched on first hover, like ``details``. The volumes are loaded but not
+        drawn, and may use their own grid. Empty (default) adds nothing.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -518,6 +526,30 @@ def viewer(
             "overlay, pass the label volume as overlay.",
             error_id="viewer-regions-without-heatmap",
         )
+    also = []
+    for entry in hover_also:
+        title, path, also_names, *more = entry
+        also_details = more[0] if more else None
+        if (
+            len(more) > 1
+            or not isinstance(title, str)
+            or not isinstance(also_names, dict)
+            or not isinstance(also_details, (dict, type(None)))
+        ):
+            raise StreamlitAPIException(
+                "vz.viewer hover_also takes (title, path, names) or (title, path, "
+                "names, details) tuples, with a string title and dicts of names and "
+                f"details; got {entry!r}.",
+                error_id="viewer-hover-also-invalid",
+            )
+        also.append(
+            {
+                "title": title,
+                "url": _url(path),
+                "labels": {str(n): name for n, name in also_names.items()},
+                "hover": _hover_buckets(also_details) if also_details else None,
+            }
+        )
     names = labels or {}
     chosen = None if selected is None else _label(selected, names)
     mount = st.components.v2.component(
@@ -545,6 +577,7 @@ def viewer(
             "start": start or orientations[0],
             "hover": _hover_buckets(details),
             "show_popup": show_popup,
+            "also": also,
         },
         height=height,
         default={"selected": chosen},

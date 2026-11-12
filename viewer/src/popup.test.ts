@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { hoverContent, placePopup, popupContent, popupHtml, popupMaxWidth, withDetails } from "./popup"
+import { hoverContent, placePopup, popupContent, popupHtml, popupMaxWidth, withDetails, withRows } from "./popup"
 
 describe("popupHtml", () => {
   it("shows the name, the rows, then each block in order", () => {
@@ -142,5 +142,42 @@ describe("withDetails", () => {
 
   it("shows nothing where the map shows nothing", () => {
     expect(withDetails(undefined, { state: "ready", hover: base })).toBeUndefined()
+  })
+})
+
+describe("withRows", () => {
+  const organ: [string, string][] = [["Organs", "Liver"]]
+
+  it("adds rows after the popup's own", () => {
+    const fat = { name: "Subcutaneous fat", rows: [["Volume", "5 L"]] as [string, string][] }
+    expect(withRows(fat, organ)).toEqual({
+      name: "Subcutaneous fat",
+      rows: [
+        ["Volume", "5 L"],
+        ["Organs", "Liver"],
+      ],
+    })
+  })
+
+  it("makes an untitled popup where the layer shows nothing", () => {
+    expect(withRows(undefined, organ)).toEqual({ name: "", rows: organ })
+  })
+
+  it("changes nothing without rows", () => {
+    const fat = { name: "Subcutaneous fat" }
+    expect(withRows(fat, [])).toBe(fat)
+    expect(withRows(undefined, [])).toBeUndefined()
+  })
+})
+
+describe("withRows with blocks", () => {
+  it("puts extra blocks after the popup's own, and makes an untitled popup alone", () => {
+    const plot = { type: "text" as const, text: "Volume plot" }
+    expect(withRows({ name: "Fat" }, [["Organs", "Liver"]], [plot])).toEqual({
+      name: "Fat",
+      rows: [["Organs", "Liver"]],
+      blocks: [plot],
+    })
+    expect(withRows(undefined, [], [plot])).toEqual({ name: "", rows: [], blocks: [plot] })
   })
 })

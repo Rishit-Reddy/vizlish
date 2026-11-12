@@ -22,6 +22,15 @@ export interface ViewerData {
   start?: Orientation // the orientation shown first
   hover?: HoverIndex | null // where to fetch what the hover popup shows, per label
   show_popup?: boolean // false: hovering opens no popup; the readout line still updates
+  also?: AlsoLabels[] | null // more label volumes named at the voxel under the pointer
+}
+
+/** A label volume that is not drawn, only named on hover, e.g. the organ under a tissue. */
+export interface AlsoLabels {
+  title: string // the row's title in the popup, e.g. "Organs"
+  url: string
+  labels: Record<string, string> // label value -> name
+  hover?: HoverIndex | null // where to fetch its labels' popup rows and blocks, if any
 }
 
 export interface Component {

@@ -104,6 +104,39 @@ Without `layout:` the views are stacked top to bottom in the order written. With
      - {type: image, path: "Organwise_Data/Manhattan_plot_{id}.jpg"}
      - {type: rows, source: mvmr, columns: [MR, p]}
    ```
+6. **Several layers in one viewer.** `layers:` lists labels sources, each with its
+   own `dropdown`, `dropdown_label`, `hover`, `hover_contents` and `contents` (the same
+   keys a viewer has with one `labels:`). A switch above the viewer picks the layer,
+   named by each source's `title:`; switching clears the selection and reloads the
+   viewer. A panel shows the shown layer's contents. `hover_also:` names other masks
+   at the voxel under the pointer, e.g. the organ under a tissue ("Organs: Liver"),
+   titled by their `title:`, optionally with `contents` for that label. Only use masks
+   of the same scan: a mask names positions in the scan it was made from. `map:` takes a list too, for a "Map" switch.
+
+   ```yaml
+   sources:
+     organs:  {kind: labels, path: Volumes/total.nii.gz, names: Organ_Names.txt, title: Organs}
+     tissues: {kind: labels, path: Volumes/tissues.nii.gz, names: Tissue_Names.txt, title: Tissues}
+     regions: {kind: labels, path: Volumes/body-regions.nii.gz, title: Body regions}  # no names
+   views:
+     scan:
+       type: viewer
+       image: ct
+       layers:
+         - labels: organs
+           dropdown: true
+           dropdown_label: Organ
+           contents:
+             - {type: rows, source: mvmr, columns: [MR, p]}
+         - labels: tissues
+           dropdown: true
+           dropdown_label: Tissue
+           hover_also:              # the popup also names the organ under the pointer
+             - labels: organs       # a bare `- organs` gives only the name
+               contents:            # rows for that organ, keyed by the organ mask's ids
+                 - {type: rows, source: mvmr, columns: [MR]}
+         - labels: regions          # drawn and named "Label N" on hover
+   ```
 
 ## Data conventions
 
@@ -141,13 +174,14 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | A. Layout grid | `layout:` rows, columns, widths and stacks |
 | B. Contents panel (#29) | A viewer's contents show under it by default; `type: panel, of: scan` places them elsewhere; `hover: contents` also puts them in the popup |
 | D. Orientations | `orientations: [axial, coronal, sagittal, three-up]`, `start:` |
-| Coloured result maps (#32, part) | `kind: map` + `kind: colormap` sources, a viewer's `map:`, `opacity`, `legend`, value on hover, labels as the map's regions (`examples/t2d_voxel/`) |
+| Coloured result maps (#32) | `kind: map` + `kind: colormap` sources, a viewer's `map:`, `opacity`, `legend`, value on hover, labels as the map's regions (`examples/t2d_voxel/`) |
+| Layer switch (#32) | `layers:` with its own dropdown, hover and contents per mask, and `map:` as a list; switches named by `title:` |
 
 **Next**, each independent of the others:
 
 | Item | Adds |
 |---|---|
-| Result maps, rest (#32) | A layer switch: several maps in one viewer |
+| Faster layer switch | Load only the new layer, not the scan again |
 | C. Hover and click modes (#30) | `click: popup \| panel \| none` (`hover: none \| name \| contents` is built) |
 | Facets (#33) | `{sex}`, `{model}` in paths, pickers, male vs female side by side (study 2, 3) |
 | Charts (#34) | Forest and line (age curves) from a long table (study 2) |

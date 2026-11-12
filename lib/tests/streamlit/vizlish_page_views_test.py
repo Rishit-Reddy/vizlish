@@ -617,3 +617,265 @@ def test_picking_a_region_over_a_map_shows_its_contents(
     assert calls[-1]["selected"] == 1
     assert [s.value for s in app.subheader] == ["Male", "Liver"]
     assert list(app.dataframe[0].value["Value"]) == ["1.08"]
+
+
+_LAYERS = """\
+    layers:
+      - labels: organs
+        dropdown: true
+        dropdown_label: Organ
+        contents:
+          - {type: rows, source: mvmr, columns: [MR, p]}
+      - labels: tissues
+        dropdown: true
+        dropdown_label: Tissue
+        contents:
+          - {type: rows, source: tissue_fat, columns: [Fat]}
+      - labels: sides
+"""
+
+
+def _with_layers(study: Path, layers: str = _LAYERS) -> None:
+    """Give the scan three layers: organs, named tissues with a table, and bare sides."""
+    root = study.parent
+    (root / "Volumes" / "tissues.nii.gz").write_bytes(b"nifti")
+    (root / "Volumes" / "sides.nii.gz").write_bytes(b"nifti")
+    (root / "Data" / "tissues.txt").write_text(
+        "id\tname\n1\tMuscle\n2\tBone\n", encoding="utf-8"
+    )
+    (root / "Data" / "tissue_fat.txt").write_text("id\tFat\n1\t3%\n", encoding="utf-8")
+    text = _STUDY.replace(
+        "  links:",
+        "  tissues: {kind: labels, path: Volumes/tissues.nii.gz, names: Data/tissues.txt,"
+        " title: Tissues}\n"
+        "  sides: {kind: labels, path: Volumes/sides.nii.gz}\n"
+        "  tissue_fat: {kind: table, path: Data/tissue_fat.txt}\n"
+        "  links:",
+    )
+    # Keep everything up to the viewer's own labels; its dropdown, hover and contents
+    # (the rest of the study) move into the layers.
+    viewer = text.split("    labels: organs\n", 1)[0]
+    study.write_text(viewer + layers + "    window: [0, 800]\n", encoding="utf-8")
+
+
+def test_layers_show_the_first_with_a_switch_named_by_title(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Several layers get a "Layer" switch; the first is shown with its own dropdown."""
+    _with_layers(study)
+    app = _run(study)
+    assert not app.exception
+    assert app.radio[0].label == "Layer"
+    assert app.radio[0].options == ["organs", "Tissues", "sides"]
+    assert calls[-1]["overlay"] == study.parent.resolve() / "Volumes" / "mask.nii.gz"
+    assert [s.label for s in app.selectbox] == ["Organ"]
+
+
+def test_each_layer_has_its_own_dropdown_and_contents(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Picking a tissue in the tissue layer shows that layer's contents for it."""
+    _with_layers(study)
+    app = _run(study)
+    app.radio[0].set_value("tissues").run()
+    assert [s.label for s in app.selectbox] == ["Tissue"]
+    assert app.selectbox[0].options == ["Muscle", "Bone"]
+    app.selectbox[0].select("Muscle").run()
+    assert not app.exception
+    assert calls[-1]["overlay"] == study.parent.resolve() / "Volumes" / "tissues.nii.gz"
+    assert calls[-1]["selected"] == 1
+    assert app.session_state["vz_selected_scan"] == 1
+    assert [s.value for s in app.subheader] == ["Muscle"]
+    assert list(app.dataframe[0].value["Value"]) == ["3%"]
+
+
+def test_a_layer_without_names_has_no_dropdown_or_contents(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A bare mask is drawn and switched to, with nothing to pick and nothing below."""
+    _with_layers(study)
+    app = _run(study)
+    app.radio[0].set_value("sides").run()
+    assert not app.exception
+    assert calls[-1]["overlay"] == study.parent.resolve() / "Volumes" / "sides.nii.gz"
+    assert calls[-1]["labels"] is None
+    assert not app.selectbox
+    assert not app.subheader
+
+
+def test_switching_layer_clears_the_selection(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """An organ picked in one layer is not a tissue in the next."""
+    _with_layers(study)
+    app = _run(study)
+    app.selectbox[0].select("Liver").run()
+    assert app.session_state["vz_selected_scan"] == 1
+    app.radio[0].set_value("tissues").run()
+    assert app.session_state["vz_selected_scan"] is None
+    assert calls[-1]["selected"] is None
+
+
+def test_a_list_of_maps_switches_the_map(
+    map_study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Several map sources get a "Map" switch; the picked one is drawn."""
+    (map_study.parent / "Maps" / "ff.nii.gz").write_bytes(b"nifti")
+    text = _MAP_STUDY.replace(
+        "  or_scale:",
+        "  ff_map: {kind: map, path: Maps/ff.nii.gz, title: Fat fraction}\n  or_scale:",
+    ).replace("    map: or_map\n", "    map: [or_map, ff_map]\n")
+    map_study.write_text(text, encoding="utf-8")
+    app = _run(map_study)
+    assert app.radio[0].label == "Map"
+    assert calls[-1]["overlay"] == map_study.parent.resolve() / "Maps" / "or.nii.gz"
+    app.radio[0].set_value("ff_map").run()
+    assert not app.exception
+    assert calls[-1]["overlay"] == map_study.parent.resolve() / "Maps" / "ff.nii.gz"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        (
+            "      - labels: sides\n",
+            "      - labels: organs\n",
+            "views.scan.layers[2].labels: 'organs' is already a layer",
+        ),
+        (
+            "      - labels: sides\n",
+            "      - labels: mvmr\n",
+            "views.scan.layers[2].labels: 'mvmr' is not a labels source",
+        ),
+        (
+            "      - labels: sides\n",
+            "      - labels: sides\n        dropdown: true\n",
+            "views.scan.layers[2]: dropdown and contents need `labels` with a `names` table",
+        ),
+        (
+            "    layers:\n",
+            "    dropdown: true\n    layers:\n",
+            "views.scan.dropdown: with `layers`, set this in each layer",
+        ),
+        (
+            "    layers:\n",
+            "    labels: organs\n    layers:\n",
+            "views.scan: use either `labels` or `layers`, not both",
+        ),
+    ],
+)
+def test_layer_mistakes_are_named(
+    study: Path, old: str, new: str, problem: str
+) -> None:
+    """Each mistake in `layers` says where it is and what to fix."""
+    _with_layers(study, _LAYERS.replace(old, new, 1))
+    assert problem in _problems(study)
+
+
+def test_a_panel_shows_the_shown_layers_contents(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A panel of a viewer with layers follows the layer switch."""
+    _with_layers(study)
+    study.write_text(
+        study.read_text(encoding="utf-8") + "  details: {type: panel, of: scan}\n",
+        encoding="utf-8",
+    )
+    app = _run(study)
+    app.radio[0].set_value("tissues").run()
+    app.selectbox[0].select("Muscle").run()
+    assert not app.exception
+    assert [s.value for s in app.subheader] == ["Muscle"]
+    assert list(app.dataframe[0].value["Value"]) == ["3%"]
+
+
+def test_hover_also_names_another_mask_at_the_pointer(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A layer's `hover_also` reaches the viewer as (title, file, names) per source."""
+    _with_layers(
+        study,
+        _LAYERS.replace(
+            "        dropdown_label: Tissue\n",
+            "        dropdown_label: Tissue\n        hover_also: [organs]\n",
+        ),
+    )
+    app = _run(study)
+    assert calls[-1]["hover_also"] == []
+    app.radio[0].set_value("tissues").run()
+    assert not app.exception
+    root = study.parent.resolve()
+    assert calls[-1]["hover_also"] == [
+        ("organs", root / "Volumes" / "mask.nii.gz", {1: "Liver", 2: "Spleen"}, None)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("also", "problem"),
+    [
+        (
+            "[tissues]",
+            "views.scan.layers[1].hover_also[0]: 'tissues' is this layer's own labels",
+        ),
+        ("[mvmr]", "views.scan.layers[1].hover_also[0]: 'mvmr' is not a labels source"),
+        (
+            "[organs]\n        hover: none",
+            "views.scan.layers[1].hover_also: shown in the popup, and `hover: none` has none",
+        ),
+    ],
+)
+def test_hover_also_mistakes_are_named(study: Path, also: str, problem: str) -> None:
+    """Each mistake in `hover_also` says where it is and what to fix."""
+    _with_layers(
+        study,
+        _LAYERS.replace(
+            "        dropdown_label: Tissue\n",
+            f"        dropdown_label: Tissue\n        hover_also: {also}\n",
+        ),
+    )
+    assert problem in _problems(study)
+
+
+def test_hover_also_contents_send_that_masks_rows(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A `hover_also` entry with contents sends that mask's rows per label."""
+    _with_layers(
+        study,
+        _LAYERS.replace(
+            "        dropdown_label: Tissue\n",
+            "        dropdown_label: Tissue\n"
+            "        hover_also:\n"
+            "          - labels: organs\n"
+            "            contents:\n"
+            "              - {type: rows, source: mvmr, columns: [MR]}\n",
+        ),
+    )
+    app = _run(study)
+    app.radio[0].set_value("tissues").run()
+    assert not app.exception
+    (title, _path, names, details) = calls[-1]["hover_also"][0]
+    assert (title, names) == ("organs", {1: "Liver", 2: "Spleen"})
+    assert details == {
+        1: {"name": "Liver", "rows": [["MR", "0.5"]]},
+        2: {"name": "Spleen"},
+    }
+
+
+def test_hover_also_contents_need_names(study: Path) -> None:
+    """Contents for a mask without names have nothing to key them by."""
+    _with_layers(
+        study,
+        _LAYERS.replace(
+            "        dropdown_label: Tissue\n",
+            "        dropdown_label: Tissue\n"
+            "        hover_also:\n"
+            "          - labels: sides\n"
+            "            contents:\n"
+            "              - {type: rows, source: mvmr, columns: [MR]}\n",
+        ),
+    )
+    assert (
+        "views.scan.layers[1].hover_also[0].contents: needs `labels` with a `names` table"
+        in _problems(study)
+    )

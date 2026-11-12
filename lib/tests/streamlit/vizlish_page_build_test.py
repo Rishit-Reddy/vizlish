@@ -180,3 +180,27 @@ def test_the_error_counts_its_problems(errors: list[str], header: str) -> None:
     assert str(exc).startswith(header)
     assert all(f"  - {e}" in str(exc) for e in errors)
     assert exc.error_id == "page-spec-invalid"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("organs", "organs"),
+        (["organs", "tissues"], ("organs", "tissues")),
+        (None, None),
+    ],
+)
+def test_text_or_a_list_is_picked_by_the_values_shape(
+    value: Any, expected: Any
+) -> None:
+    """A union of text and a list of text takes either, and stays optional."""
+    errors: list[str] = []
+    assert build(str | tuple[str, ...] | None, value, "labels", errors) == expected
+    assert errors == []
+
+
+def test_text_or_a_list_names_both_shapes_when_given_neither() -> None:
+    """A number where text or a list belongs says which shapes are allowed."""
+    errors: list[str] = []
+    assert build(str | tuple[str, ...], 3, "labels", errors) is None
+    assert errors == ["labels: expected text or a list, got 3"]

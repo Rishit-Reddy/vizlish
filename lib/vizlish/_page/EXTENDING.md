@@ -120,7 +120,31 @@ just the value. `hover: contents` adds a named region's `hover_contents` (or `co
 after the value (`withDetails` in `viewer/src/popup.ts`). Tests are in
 `vizlish_page_views_test.py`. `examples/t2d_voxel/` and the `vizlish docs` Example use it.
 
-Not built: a layer switch (several maps in one viewer), issue #32.
+## Layer switch (built)
+
+`layers:` is a list of `Layer` models (`_page/layers.py`): a labels source plus the
+viewer keys that belong to one mask (`layers.SETTINGS`: dropdown, dropdown label, hover,
+hover contents, contents). A viewer with `labels:` is one layer made of its own keys
+(`layers.of`), so the viewer code handles both the same way. With `layers:` those keys
+on the viewer are an error that says to move them into the layers. `views/viewer.py`
+draws a "Layer" radio switch (`_switch_layer`, named by each source's `title:`) and
+passes only the shown layer's mask, names and popup details to `vz.viewer`; the panel
+asks `layers.shown(view, name)` which layer that is. Picking another layer clears the
+selection, since each mask numbers its labels its own way. `map:` takes a list too
+(`build` picks text or list by the value's shape), with a "Map" switch.
+
+`hover_also: [source, ...]` (a layer key) sends other labels sources to
+`vz.viewer(hover_also=[(title, path, names)])`. The browser loads them without drawing
+them (`alsoVolumeId` in `viewer/src/viewer.ts`), reads each at the pointer with
+`views.probe` (any grid works) and adds a row per mask to the popup and the readout line
+(`withRows` in `popup.ts`); where the shown layer has nothing, the rows alone make an
+untitled popup. An entry is `HoverAlso` (`_page/layers.py`; a bare name is its
+`labels`): its `contents` become per-label details for that mask, served in buckets like
+`details` and fetched on first hover (`alsoParts` in `viewer.ts`, redrawn through
+`rehover` when they arrive).
+
+Changing the overlay file remounts the viewer, so the scan loads again: loading only the
+new layer in place (`viewer/src/`) is open work.
 
 ## Contents panel (built)
 
@@ -158,7 +182,7 @@ to `viewer/src/views.ts`; C adds its parameters next to them.
 
 ### Other open items
 
-- A layer switch: several result maps in one viewer (#32).
+- A faster layer switch: load only the new layer, not the scan again.
 - Facets: `{sex}` in paths, pickers, side by side (#33).
 - Forest and line charts from a long table (#34).
 - Supervoxels: one popup with every map's beta/p (#35). Popup details already load per label

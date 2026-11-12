@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import streamlit as st
 from vizlish import _viewer
+from vizlish._page import layers as layers_
 from vizlish._page.blocks import REGISTRY as BLOCKS
 from vizlish._page.blocks import Block
 from vizlish._page.context import selection_key, view_key
@@ -19,6 +20,9 @@ from vizlish._page.sources import (
 from vizlish._page.views import panel
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
     from vizlish._page.context import Context
 
 _PLACEHOLDER = "Pick one"
@@ -38,9 +42,12 @@ class Model:
     type: Literal["viewer"]  # selects this view type
     image: str  # a volume source
     title: str | None = None  # a heading above the viewer, e.g. "Male"
-    labels: str | None = None  # a labels source
-    map: str | None = (
-        None  # a map source drawn as a heatmap; `labels` then names its regions
+    labels: str | None = None  # a labels source; `layers` for several
+    layers: tuple[
+        layers_.Layer, ...
+    ] = ()  # several labels sources with a switch, each with its own dropdown and contents
+    map: str | tuple[str, ...] | None = (
+        None  # a map source drawn as a heatmap, or a list with a switch; labels name its regions
     )
     colormap: str | None = (
         None  # a colormap source for `map`; blue-white-red without one
@@ -66,6 +73,9 @@ class Model:
     hover_contents: tuple[
         Block, ...
     ] = ()  # what the popup shows with `hover: contents`; `contents` when left out
+    hover_also: tuple[
+        layers_.HoverAlso, ...
+    ] = ()  # other masks to name at the voxel under the pointer, e.g. the organ
 
     # The first study.yaml files called the dropdown a picker; those still load.
     aliases: ClassVar[dict[str, str]] = {
@@ -86,44 +96,107 @@ class Model:
 def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
     if not isinstance(ctx.sources.get(view.image), VolumeSource):
         errors.append(f"{path}.image: {view.image!r} is not a volume source")
-    labels = ctx.sources.get(view.labels) if view.labels else None
-    if view.labels and not isinstance(labels, LabelsSource):
-        errors.append(f"{path}.labels: {view.labels!r} is not a labels source")
-    elif (view.dropdown or view.contents or view.hover_contents) and not (
-        isinstance(labels, LabelsSource) and labels.names
+    if view.layers and view.labels:
+        errors.append(f"{path}: use either `labels` or `layers`, not both")
+    elif view.layers:
+        defaults = {f.name: f.default for f in dataclasses.fields(Model)}
+        errors.extend(
+            f"{path}.{key}: with `layers`, set this in each layer"
+            for key in layers_.SETTINGS
+            if getattr(view, key) != defaults[key]
+        )
+        seen: set[str] = set()
+        for i, layer in enumerate(view.layers):
+            at = f"{path}.layers[{i}]"
+            if layer.labels in seen:
+                errors.append(f"{at}.labels: {layer.labels!r} is already a layer")
+            seen.add(layer.labels)
+            _check_layer(layer, ctx, at, errors)
+    else:
+        _check_layer(view, ctx, path, errors)
+    _check_map(view, ctx, path, errors)
+
+
+def _check_layer(
+    layer: layers_.Layer | Model, ctx: Context, path: str, errors: list[str]
+) -> None:
+    """Check one layer: a viewer with `labels` and its own keys, or one of its `layers`."""
+    source = ctx.sources.get(layer.labels) if layer.labels else None
+    if layer.labels and not isinstance(source, LabelsSource):
+        errors.append(f"{path}.labels: {layer.labels!r} is not a labels source")
+    elif (layer.dropdown or layer.contents or layer.hover_contents) and not (
+        isinstance(source, LabelsSource) and source.names
     ):
         errors.append(
             f"{path}: dropdown and contents need `labels` with a `names` table"
         )
-    _check_hover(view, path, errors)
+    _check_hover(layer, path, errors)
+    _check_also(layer, ctx, path, errors)
     for key in ("contents", "hover_contents"):
-        for i, block in enumerate(getattr(view, key)):
+        for i, block in enumerate(getattr(layer, key)):
             BLOCKS[block.type].check(block, ctx, f"{path}.{key}[{i}]", errors)
-    _check_map(view, ctx, path, errors)
 
 
-def _check_hover(view: Model, path: str, errors: list[str]) -> None:
-    if view.hover_contents and view.hover != "contents":
+def _check_maps(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
+    """Check that `map` names map sources: one, or a list without repeats."""
+    names = view.map if isinstance(view.map, tuple) else (view.map,)
+    if isinstance(view.map, tuple) and not view.map:
+        errors.append(f"{path}.map: the list is empty; name at least one source")
+    for i, name in enumerate(names):
+        if name is None:
+            continue
+        at = f"{path}.map[{i}]" if isinstance(view.map, tuple) else f"{path}.map"
+        if name in names[:i]:
+            errors.append(f"{at}: {name!r} is already in the list")
+        elif not isinstance(ctx.sources.get(name), MapSource):
+            errors.append(f"{at}: {name!r} is not a map source")
+
+
+def _check_hover(layer: layers_.Layer | Model, path: str, errors: list[str]) -> None:
+    if layer.hover_contents and layer.hover != "contents":
         errors.append(
             f"{path}.hover_contents: only shown with `hover: contents`; add it or "
             "delete this"
         )
-    if view.hover == "contents" and not (view.hover_contents or view.contents):
+    if layer.hover == "contents" and not (layer.hover_contents or layer.contents):
         errors.append(
             f"{path}.hover: 'contents' needs `contents` or `hover_contents` to show"
         )
 
 
-def _popup_blocks(view: Model) -> tuple[Block, ...]:
+def _check_also(
+    layer: layers_.Layer | Model, ctx: Context, path: str, errors: list[str]
+) -> None:
+    """`hover_also` names other labels sources, not the layer's own, in a popup."""
+    if layer.hover_also and layer.hover == "none":
+        errors.append(
+            f"{path}.hover_also: shown in the popup, and `hover: none` has none"
+        )
+    named = [also.labels for also in layer.hover_also]
+    for i, also in enumerate(layer.hover_also):
+        at = f"{path}.hover_also[{i}]"
+        source = ctx.sources.get(also.labels)
+        if also.labels == layer.labels:
+            errors.append(f"{at}: {also.labels!r} is this layer's own labels")
+        elif also.labels in named[:i]:
+            errors.append(f"{at}: {also.labels!r} is already in the list")
+        elif not isinstance(source, LabelsSource):
+            errors.append(f"{at}: {also.labels!r} is not a labels source")
+        elif also.contents and not source.names:
+            errors.append(f"{at}.contents: needs `labels` with a `names` table")
+        for j, block in enumerate(also.contents):
+            BLOCKS[block.type].check(block, ctx, f"{at}.contents[{j}]", errors)
+
+
+def _popup_blocks(layer: layers_.Layer) -> tuple[Block, ...]:
     """What the hover popup shows besides the name: nothing unless `hover: contents`."""
-    if view.hover != "contents":
+    if layer.hover != "contents":
         return ()
-    return view.hover_contents or view.contents
+    return layer.hover_contents or layer.contents
 
 
 def _check_map(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
-    if view.map and not isinstance(ctx.sources.get(view.map), MapSource):
-        errors.append(f"{path}.map: {view.map!r} is not a map source")
+    _check_maps(view, ctx, path, errors)
     if view.colormap and not view.map:
         errors.append(f"{path}.colormap: only used with `map`; add one or delete this")
     elif view.colormap and not isinstance(
@@ -157,22 +230,89 @@ def _details(
     return details
 
 
+def _switch_map(
+    value: str | tuple[str, ...] | None, key: str, ctx: Context
+) -> str | None:
+    """The map shown: the only one, or the one picked on a "Map" switch."""
+    if not isinstance(value, tuple):
+        return value
+    picked: str = st.radio(
+        "Map",
+        list(value),
+        format_func=lambda source: _title(ctx, source),
+        horizontal=True,
+        key=key,
+    )
+    return picked
+
+
+def _switch_layer(
+    shown: tuple[layers_.Layer, ...],
+    key: str,
+    ctx: Context,
+    on_change: Callable[[], None],
+) -> layers_.Layer | None:
+    """The labels layer shown: the only one, or the one picked on a "Layer" switch."""
+    if len(shown) < 2:
+        return shown[0] if shown else None
+    picked: str = st.radio(
+        "Layer",
+        [layer.labels for layer in shown],
+        format_func=lambda source: _title(ctx, source),
+        horizontal=True,
+        key=key,
+        on_change=on_change,
+    )
+    return next(layer for layer in shown if layer.labels == picked)
+
+
+def _also(
+    entry: layers_.HoverAlso, ctx: Context
+) -> tuple[str, Path, dict[int, str], dict[int, Any] | None]:
+    """One `hover_also` mask for `vz.viewer`: its title, file, names and popup rows."""
+    path, names = ctx.labels(entry.labels)
+    details = _details(entry.contents, names, ctx) if entry.contents else None
+    return _title(ctx, entry.labels), path, names, details
+
+
+def _title(ctx: Context, source: str) -> str:
+    """A source's `title`, or its name without one."""
+    return getattr(ctx.sources[source], "title", None) or source
+
+
 def render(view: Model, ctx: Context, name: str) -> None:
-    """Draw the viewer, preceded by the dropdown when asked for.
+    """Draw the viewer, preceded by its switches and the shown layer's dropdown.
 
     Whenever the selection changes (dropdown or click) its label id is stored under
-    ``selection_key(name)``, which is what ``ctx.selected(name)`` reads. The
-    selected label's ``contents`` are drawn under the viewer, unless a ``panel``
-    view shows them elsewhere. ``hover: contents`` also shows them in the popup, or
-    ``hover_contents`` instead when given. ``hover: none`` opens no popup.
+    ``selection_key(name)``, which is what ``ctx.selected(name)`` reads. The shown
+    layer's ``contents`` for the selected label are drawn under the viewer, unless a
+    ``panel`` view shows them elsewhere. ``hover: contents`` also shows them in the
+    popup, or ``hover_contents`` instead when given. ``hover: none`` opens no popup.
     """
     key = view_key(name)
     chosen = selection_key(name)
     image = ctx.volume(view.image)
-    overlay, names = ctx.labels(view.labels) if view.labels else (None, {})
-    by_name = {label_name: label for label, label_name in names.items()}
-    pick = f"{key}_pick"
     selected = None
+    all_layers = layers_.of(view)
+    # Each layer has its own dropdown; the first keeps the original widget key.
+    picks = {
+        layer.labels: f"{key}_pick" if i == 0 else f"{key}_pick_{layer.labels}"
+        for i, layer in enumerate(all_layers)
+    }
+
+    def on_layer() -> None:
+        """A new labels layer numbers its labels differently: clear every selection."""
+        st.session_state[chosen] = None
+        for widget in picks.values():
+            st.session_state[widget] = None
+
+    if view.title:
+        st.subheader(view.title)
+    layer = _switch_layer(all_layers, layers_.switch_key(name), ctx, on_layer)
+    map_name = _switch_map(view.map, f"{key}_map", ctx)
+    overlay, names = ctx.labels(layer.labels) if layer else (None, {})
+    by_name = {label_name: label for label, label_name in names.items()}
+    has_dropdown = layer is not None and layer.dropdown and bool(names)
 
     def on_click() -> None:
         """Make a click in the image the selected label (runs before the rerun)."""
@@ -180,31 +320,34 @@ def render(view: Model, ctx: Context, name: str) -> None:
         label = click.get("label") if click else None
         label = label if label in names else None  # the background selects nothing
         st.session_state[chosen] = label
-        if view.dropdown:
-            st.session_state[pick] = names.get(label) if label is not None else None
+        if has_dropdown and layer:
+            st.session_state[picks[layer.labels]] = names.get(label) if label else None
 
-    if view.title:
-        st.subheader(view.title)
-    if view.dropdown:
+    if has_dropdown and layer:
 
         def on_pick() -> None:
-            st.session_state[chosen] = by_name.get(st.session_state[pick])
+            st.session_state[chosen] = by_name.get(
+                st.session_state[picks[layer.labels]]
+            )
 
         picked = st.selectbox(
-            view.dropdown_label,
+            layer.dropdown_label,
             list(by_name),
             index=None,
             placeholder=_PLACEHOLDER,
-            key=pick,
+            key=picks[layer.labels],
             on_change=on_pick,
         )
         selected = by_name.get(picked) if picked else None
     window = tuple(view.window) if view.window else None
-    shown = _popup_blocks(view)
+    shown = _popup_blocks(layer) if layer else ()
     details = _details(shown, names, ctx) if shown else None
-    if view.map:
+    # A viewer without labels still sets its own popup (e.g. over a map).
+    show_popup = (layer.hover if layer else view.hover) != "none"
+    also = [_also(entry, ctx) for entry in (layer or view).hover_also]
+    if map_name:
         # The map is drawn as a heatmap; the labels, if any, are its regions.
-        source = ctx.map(view.map)
+        source = ctx.map(map_name)
         _viewer.viewer(
             image,
             ctx.path(source.path),
@@ -219,7 +362,8 @@ def render(view: Model, ctx: Context, name: str) -> None:
             overlay_opacity=view.opacity,
             show_legend=view.legend,
             regions=overlay,
-            show_popup=view.hover != "none",
+            show_popup=show_popup,
+            hover_also=also,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,
@@ -234,15 +378,16 @@ def render(view: Model, ctx: Context, name: str) -> None:
             details=details,
             selected=selected,
             window=window,  # type: ignore[arg-type]
-            show_popup=view.hover != "none",
+            show_popup=show_popup,
+            hover_also=also,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,
             key=key,
             height=view.height,
         )
-    # The contents always show on the page too, whatever the popup shows.
-    if view.contents and not panel.has_panel(ctx, name):
+    # The shown layer's contents always show on the page too, whatever the popup shows.
+    if layer and layer.contents and not panel.has_panel(ctx, name):
         panel.draw(
-            ctx, name, _empty_text(view.dropdown_label), panel.plots_per_row(ctx, name)
+            ctx, name, _empty_text(layer.dropdown_label), panel.plots_per_row(ctx, name)
         )

@@ -555,3 +555,48 @@ def test_viewer_rejects_malformed_hover_details(
     """A typo, an old key or a wrong shape raises an error that names the label."""
     with pytest.raises(StreamlitAPIException, match="details for label 5"):
         vz.viewer(volume, details={5: info}, key="v")
+
+
+def test_viewer_sends_hover_also_masks_with_their_names(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Each extra mask reaches the browser as a title, a file URL and its names."""
+    vz.viewer(volume, hover_also=[("Organs", volume, {5: "Liver"})], key="v")
+    data = mounted["data"]
+    assert data["also"] == [
+        {
+            "title": "Organs",
+            "url": data["base_url"],
+            "labels": {"5": "Liver"},
+            "hover": None,
+        }
+    ]
+    vz.viewer(volume, key="w")
+    assert mounted["data"]["also"] == []
+
+
+def test_viewer_rejects_malformed_hover_also(volume: Path) -> None:
+    """A hover_also entry without a text title and a dict of names is an error."""
+    with pytest.raises(StreamlitAPIException, match="hover_also takes"):
+        vz.viewer(volume, hover_also=[(1, volume, {})], key="v")  # type: ignore[list-item]
+
+
+def test_viewer_serves_hover_also_details_in_buckets(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A fourth item in a hover_also entry is served like `details`, per label."""
+    vz.viewer(
+        volume,
+        hover_also=[
+            (
+                "Organs",
+                volume,
+                {5: "Liver"},
+                {5: {"name": "Liver", "rows": [["MR", "0.5"]]}},
+            )
+        ],
+        key="v",
+    )
+    hover = mounted["data"]["also"][0]["hover"]
+    assert hover is not None
+    assert set(hover) >= {"bucket_size", "urls"}

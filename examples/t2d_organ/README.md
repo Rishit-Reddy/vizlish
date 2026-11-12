@@ -4,12 +4,22 @@ The organ page of `../T2D_organ.py`, described only by `study.yaml`: a male and 
 female CT side by side, each with its organ segmentation and an organ dropdown.
 Picking or clicking an organ shows, below that scan, its measurements, synthetic
 type 2 diabetes odds ratios, a forest plot across the adjustment models, and a
-synthetic Manhattan plot. Hovering shows only the organ's name.
+synthetic Manhattan plot. Hovering shows the organ's name and measurements.
+
+A "Layer" switch above each scan shows its organs, its tissues (muscle, bone and
+five kinds of fat) or its body regions, all from the dataset's BOA segmentations.
+Each is one entry of the viewer's `layers:`, with its own dropdown and hover; only
+the organs have `contents` so far (add some to a layer for per-tissue or per-region
+results). Hovering a tissue or body region also names the organ under the pointer
+(`hover_also`); on the tissues, the popup adds that organ's volume. Tissue numbers were checked against the dataset's
+`bca-measurements.json` volumes for both subjects.
 
 ```
 Volumes/         Female_CT.nii.gz, Male_CT.nii.gz,
-                 Female_Organ_Mask.nii.gz, Male_Organ_Mask.nii.gz
-Organwise_Data/  Organ_Mask_Names.txt, Measurements_<Sex>.txt, T2D_<Sex>.txt,
+                 Female_Organ_Mask.nii.gz, Male_Organ_Mask.nii.gz,
+                 <Sex>_Tissues.nii.gz, <Sex>_Body_Regions.nii.gz
+Organwise_Data/  Organ_Mask_Names.txt, Tissue_Names.txt, Body_Region_Names.txt,
+                 Measurements_<Sex>.txt, T2D_<Sex>.txt,
                  T2D_Forest_plot_<id>.png, Manhattan_plot_<id>.png
 ```
 
