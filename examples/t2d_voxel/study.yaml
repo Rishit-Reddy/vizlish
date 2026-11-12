@@ -20,19 +20,19 @@ sources:
   or_male_volume:
     kind: map
     path: Maps/OR_Male_Volume.nii.gz
-    label: Odds ratio for T2D per 1 SD of organ volume (male, synthetic)
+    label: Odds ratio
   or_female_volume:
     kind: map
     path: Maps/OR_Female_Volume.nii.gz
-    label: Odds ratio for T2D per 1 SD of organ volume (female, synthetic)
+    label: Odds ratio 
   or_male_fat:
     kind: map
     path: Maps/OR_Male_Fat_fraction.nii.gz
-    label: Odds ratio for T2D per 1 percentage point of fat fraction (male, synthetic)
+    label: Odds ratio 
   or_female_fat:
     kind: map
     path: Maps/OR_Female_Fat_fraction.nii.gz
-    label: Odds ratio for T2D per 1 percentage point of fat fraction (female, synthetic)
+    label: Odds ratio 
   or_scale: {kind: colormap, path: Colour_maps/color_map4_from0.88_to1.12.txt}
   female_measured: {kind: table, path: Organwise_Data/Measurements_Female.txt}
   male_measured: {kind: table, path: Organwise_Data/Measurements_Male.txt}
