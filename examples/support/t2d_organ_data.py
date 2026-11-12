@@ -6,6 +6,7 @@ Used by ``examples/t2d_organ/make_study_data.py`` and
 
     Volumes/         Female_Organ_Mask.nii.gz, Male_Organ_Mask.nii.gz
     Organwise_Data/  Organ_Mask_Names.txt, Measurements_<Sex>.txt, T2D_<Sex>.txt,
+                     T2D_results.txt, Age_curves.txt,
                      T2D_Forest_plot_<id>.png, Manhattan_plot_<id>.png
 """
 
@@ -20,7 +21,13 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from support.synthetic_gwas import SIGNIFICANCE, synthetic_gwas
-from support.synthetic_t2d import MEASURES, MODELS, SEX_COLOURS, synthetic_t2d
+from support.synthetic_t2d import (
+    MEASURES,
+    MODELS,
+    SEX_COLOURS,
+    synthetic_age_curves,
+    synthetic_t2d,
+)
 from support.t2d_study import IMAGES, place
 
 if TYPE_CHECKING:
@@ -83,6 +90,50 @@ def t2d_rows(found: list[Organ], sex: str) -> list[list[str]]:
                 f"{r['p']:.1e}",
             ]
         rows.append(row)
+    return rows
+
+
+def long_results(found: list[Organ]) -> list[list[str]]:
+    """Every synthetic odds ratio, one row per organ, sex, model and measure."""
+    return [
+        [
+            str(label),
+            name(key),
+            r["sex"],
+            r["model"],
+            r["measure"],
+            f"{r['odds_ratio']:.4f}",
+            f"{r['ci_low']:.4f}",
+            f"{r['ci_high']:.4f}",
+            f"{r['p']:.3g}",
+        ]
+        for label, key, _ in found
+        for r in synthetic_t2d(key)
+    ]
+
+
+def age_curves(found: dict[str, list[Organ]]) -> list[list[str]]:
+    """Synthetic mean volume by age per group, around each subject's own volume.
+
+    Organs missing from a scan have no volume to start from, so they get no curve.
+    """
+    rows = []
+    for sex, organs_found in found.items():
+        for label, key, m in organs_found:
+            if not m.get("present"):
+                continue
+            rows.extend(
+                [
+                    str(label),
+                    r["sex"],
+                    r["group"],
+                    str(r["age"]),
+                    f"{r['mean_volume_ml']:.1f}",
+                    f"{r['ci_low']:.1f}",
+                    f"{r['ci_high']:.1f}",
+                ]
+                for r in synthetic_age_curves(key, sex.lower(), m["volume_ml"])
+            )
     return rows
 
 
@@ -178,6 +229,27 @@ def write_organ_data(study: Path, chosen: dict[str, str]) -> None:
             measurements(rows),
         )
         write_table(data / f"T2D_{sex}.txt", t2d_header, t2d_rows(rows, sex))
+    # Long tables for the forest and line views: `where` picks sex, model and measure.
+    write_table(
+        data / "T2D_results.txt",
+        [
+            "id",
+            "name",
+            "sex",
+            "model",
+            "measure",
+            "odds_ratio",
+            "ci_low",
+            "ci_high",
+            "p",
+        ],
+        long_results(found["Female"]),
+    )
+    write_table(
+        data / "Age_curves.txt",
+        ["id", "sex", "group", "age", "mean_volume_ml", "ci_low", "ci_high"],
+        age_curves(found),
+    )
     for label, key, _ in found["Female"]:
         forest_plot(key, data / f"T2D_Forest_plot_{label}.png")
         manhattan_plot(key, data / f"Manhattan_plot_{label}.png")

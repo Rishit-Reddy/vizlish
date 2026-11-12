@@ -66,6 +66,45 @@ def synthetic_t2d(organ: str) -> list[dict[str, Any]]:
     return rows
 
 
+AGES = range(45, 81, 5)
+GROUPS = ("Ctrl", "T2D")
+
+
+def synthetic_age_curves(
+    organ: str, sex: str, volume_ml: float
+) -> list[dict[str, Any]]:
+    """Made-up mean volume by age for controls and T2D, around one scan's volume.
+
+    The control curve passes through ``volume_ml`` at age 60 and changes a little
+    each year; the T2D curve sits above or below it as the organ's volume odds
+    ratio (model M1) points. The band is a made-up 95% interval of the mean.
+    """
+    rng = np.random.default_rng(zlib.crc32(f"age:{organ}:{sex}".encode()))
+    slope = float(rng.normal(-0.004, 0.003))  # relative change per year
+    odds = next(
+        r["odds_ratio"]
+        for r in synthetic_t2d(organ)
+        if r["sex"] == sex and r["model"] == "M1" and r["measure"] == "Vol"
+    )
+    rows = []
+    for group in GROUPS:
+        shift = math.sqrt(odds) if group == "T2D" else 1.0
+        for age in AGES:
+            mean = volume_ml * shift * (1 + slope * (age - 60))
+            half = mean * (0.03 + 0.0015 * abs(age - 60))  # wider far from the middle
+            rows.append(
+                {
+                    "sex": sex,
+                    "group": group,
+                    "age": age,
+                    "mean_volume_ml": mean,
+                    "ci_low": mean - half,
+                    "ci_high": mean + half,
+                }
+            )
+    return rows
+
+
 def results_table(
     organs: Mapping[str, str], measure: str, model: str | None = None
 ) -> pd.DataFrame:

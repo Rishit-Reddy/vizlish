@@ -12,6 +12,7 @@ Writes, in the lab's folder layout (all of it git-ignored):
                      <Sex>_Tissues.nii.gz, <Sex>_Body_Regions.nii.gz
     Organwise_Data/  Organ_Mask_Names.txt, Tissue_Names.txt, Body_Region_Names.txt,
                      Measurements_<Sex>.txt, T2D_<Sex>.txt,
+                     T2D_results.txt, Age_curves.txt,
                      T2D_Forest_plot_<id>.png, Manhattan_plot_<id>.png
 """
 
