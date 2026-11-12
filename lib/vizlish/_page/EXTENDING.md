@@ -186,7 +186,8 @@ nothing while it is pinned. `hide` leaves a pin alone, `close` removes it (selec
 changes, Escape, the x button). `viewer.ts` pins after applying the selection, which
 closes any popup. `highlight` is `labels.highlight(label)` in `viewer/src/labels.ts`:
 per-segment fill opacity through Cornerstone's `segmentation.config.style`, only while
-nothing is selected.
+nothing is selected. Labels numbered above 255 are not dimmed: Cornerstone builds the
+labelmap colour table from at most 256 entries (`labelmapDisplay.js`).
 Tests: `vizlish_viewer_test.py`, `vizlish_page_views_test.py`, `popup.test.ts`.
 
 ## Open work (built on this foundation)

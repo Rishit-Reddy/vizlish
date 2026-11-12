@@ -95,8 +95,8 @@ Without `layout:` the views are stacked top to bottom in the order written. With
    (and the value over a map), `contents` adds the label's contents, and `none` shows
    no popup. The contents always show under the viewer too, after a click or pick.
    `click:` sets what a click does: left out, it selects the label; `popup` also pins
-   the contents in a popup at the click (x button, Escape or a click elsewhere closes
-   it); `panel` is the same as left out but checked to have a panel view; `none`
+   the contents in a popup at the click (the x button, Escape, a click on the background
+   or on the same label closes it; a click on another label moves it); `panel` is the same as left out but checked to have a panel view; `none`
    selects nothing. `highlight: true` draws the hovered label bright and dims the
    others (labels over the image, not a `map`).
    `hover_contents:` gives the popup its own blocks, so it can show less than the page:
