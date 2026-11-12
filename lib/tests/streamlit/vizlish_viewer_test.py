@@ -152,9 +152,14 @@ def test_viewer_registers_the_selection_as_state(
     labels = {1: "Spleen", 5: "Liver"}
     assert vz.viewer(volume, labels=labels, selected=selected, key="v") == "result"
     assert mounted["data"]["selected"] == expected
-    # The state starts at what Python passed, so result.selected is set on the first run.
-    assert mounted["default"] == {"selected": expected}
+    # The state starts at what Python passed, so result.selected and
+    # result.selection are set on the first run.
+    assert mounted["default"] == {
+        "selected": expected,
+        "selection": [] if expected is None else [expected],
+    }
     assert callable(mounted["on_selected_change"])
+    assert callable(mounted["on_selection_change"])
     assert callable(mounted["on_click_change"])
 
 
@@ -292,6 +297,74 @@ def test_regions_need_a_heatmap(mounted: dict[str, Any], volume: Path) -> None:
     """`regions` on a label overlay raises and says to pass the labels as overlay."""
     with pytest.raises(StreamlitAPIException, match="regions only works with"):
         vz.viewer(volume, volume, regions=volume)
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"), [([], []), ([5, "Spleen"], [5, 1]), (["Liver"], [5])]
+)
+def test_viewer_accepts_a_list_as_the_selection(
+    mounted: dict[str, Any],
+    volume: Path,
+    selected: list[int | str],
+    expected: list[int],
+) -> None:
+    """A list selects several labels; result.selected is the last of them."""
+    labels = {1: "Spleen", 5: "Liver"}
+    vz.viewer(volume, labels=labels, selected=selected, key="v")
+    assert mounted["data"]["selected"] == expected
+    assert mounted["default"] == {
+        "selected": expected[-1] if expected else None,
+        "selection": expected,
+    }
+
+
+def test_viewer_rejects_an_unknown_name_in_the_selection(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    with pytest.raises(StreamlitAPIException, match="Kidney"):
+        vz.viewer(volume, labels={5: "Liver"}, selected=["Liver", "Kidney"], key="v")
+    assert mounted == {}
+
+
+def test_viewer_resolves_group_names_to_label_numbers(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Groups may mix names and numbers; the browser gets numbers only."""
+    labels = {1: "Spleen", 5: "Liver", 20: "Femur"}
+    groups: dict[str, list[int | str]] = {
+        "Organs": ["Liver", 1],
+        "Skeleton": [20],
+        "Empty": [],
+    }
+    vz.viewer(volume, labels=labels, groups=groups, key="v")
+    assert mounted["data"]["groups"] == {
+        "Organs": [5, 1],
+        "Skeleton": [20],
+        "Empty": [],
+    }
+
+
+def test_viewer_without_groups_sends_no_chips(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """With no groups, the browser gets an empty table and shows no chips."""
+    vz.viewer(volume, key="v")
+    assert mounted["data"]["groups"] == {}
+
+
+def test_viewer_rejects_an_unknown_name_in_a_group(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A typo in a group raises the same error as an unknown ``selected``."""
+    with pytest.raises(StreamlitAPIException, match="Kidney") as error:
+        vz.viewer(
+            volume,
+            labels={5: "Liver"},
+            groups={"Organs": ["Liver", "Kidney"]},
+            key="v",
+        )
+    assert error.value.error_id == "viewer-unknown-label"
+    assert mounted == {}
 
 
 def _fetch_hover(client: TestClient, hover: dict[str, Any]) -> dict[str, Any]:
