@@ -29,7 +29,7 @@ def _check_data(spec: Spec, errors: list[str]) -> None:
     facets_.check(spec.facets, errors)
     facets_.check_paths(spec.facets, spec.sources, spec.views, errors)
     check_sources(spec.sources, spec.root, errors, spec.facets)
-    ctx = Context(spec.root, spec.sources, spec.views)
+    ctx = Context(spec.root, spec.sources, spec.views, facets=spec.facets)
     for name, view in spec.views.items():
         REGISTRY[view.type].check(view, ctx, f"views.{name}", errors)
 

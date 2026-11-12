@@ -2,6 +2,7 @@ import { renderImage } from "./image"
 import { renderLine } from "./line"
 import { renderLink } from "./link"
 import { renderScatter } from "./scatter"
+import { renderTable } from "./table"
 import { renderText } from "./text"
 
 // One line per popup block type: its `type` string and the function that draws
@@ -13,6 +14,7 @@ export const RENDERERS = {
   line: renderLine,
   image: renderImage,
   link: renderLink,
+  table: renderTable,
 }
 
 export type Block = Parameters<(typeof RENDERERS)[keyof typeof RENDERERS]>[0]

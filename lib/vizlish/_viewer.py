@@ -154,6 +154,7 @@ def _colormap(path: str | os.PathLike[str]) -> dict[str, Any]:
 # What a hover popup may hold, and which keys each part accepts.
 _DETAIL_KEYS = {"name", "rows", "blocks"}
 _MAX_POINTS = 5000  # per block: keeps a popup quick to fetch and draw
+_MAX_TABLE_ROWS = 200  # per table block
 
 
 def _bad_details(label: object, problem: str) -> StreamlitAPIException:
@@ -236,6 +237,33 @@ def _check_link(label: object, block: dict[str, Any]) -> None:
         raise _bad_details(label, "a 'link' block needs a non-empty string 'text'")
 
 
+def _check_table(label: object, block: dict[str, Any]) -> None:
+    columns, rows = block.get("columns"), block.get("rows")
+    if (
+        not isinstance(columns, (list, tuple))
+        or not columns
+        or not all(isinstance(c, str) for c in columns)
+    ):
+        raise _bad_details(
+            label, "a 'table' block needs 'columns' as a non-empty list of strings"
+        )
+    if (
+        not isinstance(rows, (list, tuple))
+        or len(rows) > _MAX_TABLE_ROWS
+        or not all(
+            isinstance(r, (list, tuple))
+            and len(r) == len(columns)
+            and all(isinstance(c, str) for c in r)
+            for r in rows
+        )
+    ):
+        raise _bad_details(
+            label,
+            f"a 'table' block needs 'rows' as up to {_MAX_TABLE_ROWS} lists of "
+            "strings, each as long as 'columns'",
+        )
+
+
 # One entry per popup block type: the keys it accepts and its checker. A new
 # block type is one entry here plus one file in viewer/src/blocks/.
 _BLOCKS: dict[str, tuple[set[str], Callable[[object, dict[str, Any]], None]]] = {
@@ -247,6 +275,7 @@ _BLOCKS: dict[str, tuple[set[str], Callable[[object, dict[str, Any]], None]]] = 
     "line": ({"type", "points", "x_range", "y_range"}, _check_plot),
     "image": ({"type", "src", "caption"}, _check_image),
     "link": ({"type", "href", "text"}, _check_link),
+    "table": ({"type", "columns", "rows"}, _check_table),
 }
 
 
@@ -298,7 +327,7 @@ def _hover(details: dict[int, dict[str, Any]] | None) -> dict[str, dict[str, Any
     return checked
 
 
-def _hover_buckets(
+def hover_buckets(
     details: dict[int, dict[str, Any]] | None,
 ) -> dict[str, Any] | None:
     """Check the hover details and write them as files the browser fetches on hover.
@@ -338,7 +367,9 @@ def viewer(
     overlay: str | os.PathLike[str] | None = None,
     *,
     labels: dict[int, str] | None = None,
+    label_ids: Sequence[int] | None = None,
     details: dict[int, dict[str, Any]] | None = None,
+    hover_index: dict[str, Any] | None = None,
     selected: int | str | None = None,
     window: tuple[float, float] | None = None,
     orientations: Sequence[str] = ORIENTATIONS,
@@ -385,6 +416,10 @@ def viewer(
     labels : dict or None
         Maps label numbers to names, shown on hover. Unnamed labels show as
         "Label N". In heatmap mode they name the ``regions``.
+    label_ids : sequence of int or None
+        The label numbers that occur in ``overlay`` or ``regions``, if known. If
+        this is ``None`` (default), the browser finds them by reading the whole
+        volume, which takes seconds for a large scan with many labels.
     details : dict or None
         Maps a label number to what the hover popup shows for it:
         ``{"name": str, "rows": [[label, value], ...], "blocks": [...]}``. Only a
@@ -405,12 +440,20 @@ def viewer(
         - ``{"type": "link", "href": url, "text": str}``: a link that opens in a
           new tab. ``href`` follows the same rule as ``src``.
 
+        - ``{"type": "table", "columns": [str, ...], "rows": [[str, ...], ...]}``:
+          a small table with a header row; up to 200 rows, each as long as
+          ``columns``.
+
         Each block takes up to 5000 points. Unknown keys or block types raise an
         error, so a typo does not silently show nothing. The details are not sent
         with the page: the browser fetches them in small batches when the pointer
         first reaches a label, so tens of thousands of labels stay fast.
         Over a heatmap they are keyed by region: hovering shows the region's
         name and the value, then that region's rows and blocks.
+    hover_index : dict or None
+        What ``hover_buckets(details)`` returned for the details to show, to reuse
+        across reruns instead of passing ``details`` again; the two cannot be
+        combined. If this is ``None`` (default), ``details`` are used.
     selected : int, str or None
         A label number or name. If set, only that label stays visible and the view
         scrolls to it. Changing it does not reload the volumes. If this is
@@ -537,6 +580,11 @@ def viewer(
             "overlay, pass the label volume as overlay.",
             error_id="viewer-regions-without-heatmap",
         )
+    if hover_index is not None and details is not None:
+        raise StreamlitAPIException(
+            "vz.viewer takes either details or hover_index, not both.",
+            error_id="viewer-details-and-hover-index",
+        )
     also = []
     for entry in hover_also:
         title, path, also_names, *more = entry
@@ -558,7 +606,7 @@ def viewer(
                 "title": title,
                 "url": _url(path),
                 "labels": {str(n): name for n, name in also_names.items()},
-                "hover": _hover_buckets(also_details) if also_details else None,
+                "hover": hover_buckets(also_details) if also_details else None,
             }
         )
     names = labels or {}
@@ -572,6 +620,7 @@ def viewer(
             "base_url": _url(image),
             "mask_url": _url(overlay) if overlay is not None else None,
             "labels": {str(number): name for number, name in names.items()},
+            "label_ids": sorted(label_ids) if label_ids is not None else None,
             "window": list(window) if window else None,
             "overlay_type": overlay_type,
             "overlay_window": list(overlay_window) if overlay_window else None,
@@ -586,7 +635,7 @@ def viewer(
             "selected": chosen,
             "orientations": list(orientations),
             "start": start or orientations[0],
-            "hover": _hover_buckets(details),
+            "hover": hover_index if hover_index is not None else hover_buckets(details),
             "show_popup": show_popup,
             "also": also,
         },

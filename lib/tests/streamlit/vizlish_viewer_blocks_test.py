@@ -13,7 +13,7 @@ def _hover(*blocks: dict) -> dict:
 
 
 def test_every_block_type_has_a_table_entry() -> None:
-    assert set(_viewer._BLOCKS) == {"text", "scatter", "line", "image", "link"}
+    assert set(_viewer._BLOCKS) == {"text", "scatter", "line", "image", "link", "table"}
 
 
 @pytest.mark.parametrize(
@@ -57,3 +57,30 @@ def test_bad_image_and_link_blocks_are_rejected(block: dict) -> None:
 def test_unknown_block_type_lists_the_known_ones() -> None:
     with pytest.raises(StreamlitAPIException, match=r"'image'.*'link'"):
         _hover({"type": "video"})
+
+
+def test_a_table_block_passes_through() -> None:
+    block = {
+        "type": "table",
+        "columns": ["Map", "beta"],
+        "rows": [["Volume - Lean", "0.1"], ["FF - Lean", "-0.2"]],
+    }
+    assert _hover(block)["5"]["blocks"] == [block]
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"type": "table", "columns": [], "rows": []},
+        {"type": "table", "columns": ["a", 1], "rows": []},
+        {"type": "table", "columns": ["a", "b"], "rows": [["x"]]},
+        {"type": "table", "columns": ["a"], "rows": [["x", "y"]]},
+        {"type": "table", "columns": ["a"], "rows": [[1]]},
+        {"type": "table", "columns": ["a"], "rows": [["x"]] * 201},
+        {"type": "table", "columns": ["a"]},
+        {"type": "table", "columns": ["a"], "rows": [], "caption": "x"},
+    ],
+)
+def test_bad_table_blocks_are_rejected(block: dict) -> None:
+    with pytest.raises(StreamlitAPIException):
+        _hover(block)

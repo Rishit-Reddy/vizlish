@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest"
 import { RENDERERS, renderBlock, type Block } from "./index"
 import { renderImage } from "./image"
 import { renderLink } from "./link"
+import { renderTable } from "./table"
 import { isSafeUrl } from "./url"
 
 describe("block registry", () => {
   it("has one renderer per block type", () => {
-    expect(Object.keys(RENDERERS).sort()).toEqual(["image", "line", "link", "scatter", "text"])
+    expect(Object.keys(RENDERERS).sort()).toEqual(["image", "line", "link", "scatter", "table", "text"])
   })
 
   it("dispatches by type and skips unknown types", () => {
@@ -63,5 +64,28 @@ describe("isSafeUrl", () => {
     for (const bad of ["javascript:1", "data:image/png;base64,AA", "//evil.org/x", "rel/x.jpg", "", 3, undefined]) {
       expect(isSafeUrl(bad)).toBe(false)
     }
+  })
+})
+
+describe("renderTable", () => {
+  it("draws a header row and one row per entry", () => {
+    const html = renderTable({
+      type: "table",
+      columns: ["Map", "beta", "p"],
+      rows: [
+        ["Volume - Lean", "0.12", "0.03"],
+        ["FF - Lean", "-0.05", "0.4"],
+      ],
+    })
+    expect(html.match(/<tr>/g)).toHaveLength(3)
+    expect(html).toContain(">Map</th>")
+    expect(html).toContain(">Volume - Lean</td>")
+    expect(html).toContain(">-0.05</td>")
+  })
+
+  it("escapes every cell", () => {
+    const html = renderTable({ type: "table", columns: ["<b>"], rows: [["<script>"]] })
+    expect(html).not.toContain("<script>")
+    expect(html).not.toContain("<b>")
   })
 })

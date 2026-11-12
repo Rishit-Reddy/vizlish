@@ -6,6 +6,7 @@ export interface ViewerData {
   base_url: string
   mask_url?: string
   labels?: Record<string, string> // label value -> display name
+  label_ids?: number[] | null // the label values the overlay (or regions) hold, if known; null: the browser reads them from the volume
   window?: [number, number] // initial display range [lower, upper], e.g. CT HU
   overlay_type?: "segmentation" | "heatmap" | null // how to draw the overlay; null means segmentation
   overlay_window?: [number, number] | null // heatmap display range, e.g. [0.88, 1.12]

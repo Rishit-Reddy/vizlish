@@ -34,10 +34,12 @@ class Facet:
 
     values: tuple[
         str, ...
-    ]  # the choices, in order; `{name}` in a path becomes the one chosen
+    ]  # the choices, in order; whole numbers like 100 are read as text; `{name}` in a path becomes the one chosen
     compare: bool = False  # draw the views that use it once per value, side by side; one facet at most
 
     shorthand: ClassVar[str] = "values"
+    # `res: [100, 1000]` reads the numbers as text, so they fill `{res}` in a path.
+    whole_numbers_as_text: ClassVar[tuple[str, ...]] = ("values",)
 
     def __post_init__(self) -> None:
         if not self.values:

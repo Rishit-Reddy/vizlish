@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
-from vizlish._page.blocks import image, link, rows
+from vizlish._page.blocks import image, link, rows, values
 from vizlish._page.context import Context
+from vizlish._page.facets import Facet
 from vizlish._page.sources import TableSource
 
 from streamlit.errors import StreamlitAPIException
@@ -20,12 +21,22 @@ def ctx(tmp_path: Path) -> Context:
     (tmp_path / "plot_1.jpg").write_bytes(b"\xff\xd8\xff\xd9")
     (tmp_path / "links.txt").write_text("id\turl\n1\thttps://example.org/1\n2\t\n")
     (tmp_path / "mvmr.txt").write_text("id\tname\tMR\tp\n1\tLiver\t0.5\t0.01\n")
+    (tmp_path / "long_a.txt").write_text(
+        "id\tmap\tbeta\tp\n"
+        "1\tVolume - Lean\t0.1\t0.01\n"
+        "2\tVolume - Lean\t0.2\t0.02\n"
+        "1\tFF - Lean\t-0.3\t0.5\n"
+    )
+    (tmp_path / "long_b.txt").write_text("id\tmap\tbeta\tpp\n")
     return Context(
         tmp_path,
         {
             "links": TableSource("table", "links.txt"),
             "mvmr": TableSource("table", "mvmr.txt"),
+            "long": TableSource("table", "long_a.txt"),
+            "faceted": TableSource("table", "long_{v}.txt"),
         },
+        facets={"v": Facet(("a", "b"))},
     )
 
 
@@ -79,13 +90,85 @@ def test_rows_gives_label_value_pairs_for_the_chosen_columns(ctx: Context) -> No
     assert rows.to_detail(block, 9, ctx) is None
 
 
-@pytest.mark.parametrize("module", [link, rows])
+@pytest.mark.parametrize("module", [link, rows, values])
 def test_table_blocks_need_a_table_source(module: object, ctx: Context) -> None:
-    block = (
-        link.Model("link", "nope", "url", "x")
-        if module is link
-        else rows.Model("rows", "nope", ("a",))
-    )
+    block = {
+        link: link.Model("link", "nope", "url", "x"),
+        rows: rows.Model("rows", "nope", ("a",)),
+        values: values.Model("values", "nope"),
+    }[module]
     errors: list[str] = []
     module.check(block, ctx, "p", errors)  # type: ignore[attr-defined]
     assert errors == ["p.source: 'nope' is not a table source"]
+
+
+def test_values_gives_a_table_with_a_row_per_map_in_file_order(ctx: Context) -> None:
+    block = values.Model("values", "long")
+    assert values.to_detail(block, 1, ctx) == {
+        "type": "table",
+        "columns": ["Map", "beta", "p"],
+        "rows": [["Volume - Lean", "0.1", "0.01"], ["FF - Lean", "-0.3", "0.5"]],
+    }
+    assert values.to_detail(block, 9, ctx) is None
+
+
+def test_values_shows_the_chosen_columns(ctx: Context) -> None:
+    block = values.Model("values", "long", columns=("p",))
+    detail = values.to_detail(block, 2, ctx)
+    assert detail is not None
+    assert detail["columns"] == ["Map", "p"]
+    assert detail["rows"] == [["Volume - Lean", "0.02"]]
+
+
+def test_values_draws_one_dataframe(
+    ctx: Context, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drawn: list[Any] = []
+    monkeypatch.setattr(
+        values.st, "dataframe", lambda data, **kwargs: drawn.append((data, kwargs))
+    )
+    block = values.Model("values", "long")
+    values.to_streamlit(block, 1, ctx)
+    values.to_streamlit(block, 9, ctx)
+    assert drawn == [
+        (
+            {
+                "Map": ["Volume - Lean", "FF - Lean"],
+                "beta": ["0.1", "-0.3"],
+                "p": ["0.01", "0.5"],
+            },
+            {"hide_index": True, "width": "stretch"},
+        )
+    ]
+
+
+def test_values_names_a_missing_column_with_its_yaml_path(ctx: Context) -> None:
+    block = values.Model("values", "long", by="mapp", columns=("beta", "pp"))
+    errors: list[str] = []
+    values.check(block, ctx, "views.scan.contents[0]", errors)
+    assert len(errors) == 2
+    assert errors[0].startswith("views.scan.contents[0].by: long_a.txt: ")
+    assert "column 'mapp' not found; did you mean 'map'?" in errors[0]
+    assert errors[1].startswith("views.scan.contents[0].columns[1]: long_a.txt: ")
+    assert "did you mean 'p'?" in errors[1]
+
+
+def test_values_checks_every_facet_combination_of_the_path(ctx: Context) -> None:
+    block = values.Model("values", "faceted", columns=("beta", "p"))
+    errors: list[str] = []
+    values.check(block, ctx, "p", errors)
+    assert len(errors) == 1  # only long_b.txt lacks a column
+    assert errors[0].startswith("p.columns[1]: long_b.txt: column 'p' not found")
+    assert "did you mean 'pp'?" in errors[0]
+
+
+def test_values_names_the_label_and_source_when_it_has_too_many_rows(
+    ctx: Context,
+) -> None:
+    """More maps per label than a popup table takes is reported at the block."""
+    rows = "".join(f"1\tmap {i}\t0.1\t0.5\n" for i in range(201))
+    (ctx.root / "long_a.txt").write_text("id\tmap\tbeta\tp\n" + rows, encoding="utf-8")
+    with pytest.raises(
+        StreamlitAPIException, match=r"label 1 has 201 rows in source 'long'"
+    ):
+        values.to_detail(values.Model("values", "long"), 1, ctx)

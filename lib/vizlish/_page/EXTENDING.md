@@ -25,13 +25,13 @@ Run the example: `uv run python examples/gwas/make_fake_data.py`, then
 | `build.py` | YAML value -> model: str, int, float, bool, tuples, `dict[str, X]`, tagged unions; a bare list fills a list-valued `shorthand` field (`model: [m1, m2]`) |
 | `sources.py` | `kind: volume / labels / table / map / colormap`; paths stay inside the study folder; colour map files are read at load |
 | `../_nrrd.py` | reads `.nrrd` volumes and writes the NIfTI copy `vz.viewer` serves (LPS turned into RAS, cached per server process) |
-| `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables |
-| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row, times `ctx.split`), `ctx.choice` (facet -> value), `ctx.copy`; also `view_key(name, copy)`, `selection_key(name, copy)` |
+| `tables.py` | reads `.txt/.tsv/.csv` (delimiter sniffed); the only place that parses tables; `index_by_id` and `index_grouped` (long tables) are built once per file version and shared, so treat them as read-only |
+| `context.py` | what views get at render time: `ctx.path`, `ctx.volume`, `ctx.labels`, `ctx.table`, `ctx.table_groups` (long tables), `ctx.map`, `ctx.colormap`, `ctx.selected(view_name)`, `ctx.views`, `ctx.row_width(view_name)` (views in that layout row, times `ctx.split`), `ctx.choice` (facet -> value), `ctx.copy`; also `view_key(name, copy)`, `selection_key(name, copy)` |
 | `../_docs/` | `vizlish docs`: Guide (`YAML_Implementation.md`), Reference and JSON Schema (generated from the models), Example (a live study and its mistakes), and this page |
 | `views/` | one module per `type:` of view, listed in `views/__init__.py` |
-| `blocks/` | one module per `type:` of contents block (a viewer's `contents:`), listed in `blocks/__init__.py` |
-| `../_viewer.py` | `vz.viewer` and the popup block table it accepts (`_BLOCKS`); writes the popup details as JSON files of 256 labels that the browser fetches on first hover |
-| `viewer/src/blocks/` | one TypeScript file per popup block, listed in `blocks/index.ts` |
+| `blocks/` | one module per `type:` of contents block (a viewer's `contents:`), listed in `blocks/__init__.py`; `values.py` draws every map's values for a label from a long table |
+| `../_viewer.py` | `vz.viewer` and the popup block table it accepts (`_BLOCKS`, including `table`) and `label_ids`; writes the popup details as JSON files of 256 labels that the browser fetches on first hover |
+| `viewer/src/blocks/` | one TypeScript file per popup block (`table.ts` draws a header and rows), listed in `blocks/index.ts` |
 
 ## Views are named
 
@@ -187,8 +187,37 @@ Load checks (`facets.check`, `facets.check_paths`, `sources.check_sources`): a `
 that is no facet, `{id}` in a source path, `compare` on more than one facet, a facet
 named `id`, and the combinations that have no file. A literal `{word}` in a file name
 cannot be written. Tests: `vizlish_page_facets_test.py`; example: `examples/facets/`.
-For #35: a facet inside `labels: {path, names}` already works; clearing the selection
-when such a facet changes (as `on_layer` does for a layer) is open.
+Facet values written as whole numbers (`res: [100, 1000]`) are read as text: `build`
+converts the fields a model lists in `whole_numbers_as_text`.
+
+## Supervoxels (built)
+
+Study 4 (#35) is a `res` facet inside a labels source plus the `values` block
+(`blocks/values.py`). `values` reads a long table through `ctx.table_groups` and gives a
+`table` popup block (`{"columns": [...], "rows": [[...]]}`, at most 200 rows) that
+`viewer/src/blocks/table.ts` draws; on the page it is one `st.dataframe`. Its load check
+reads the header of every facet combination of the table path and names a missing `by` or
+`columns` entry (did you mean). A popup block dict has a `type`; the plain rows part has not,
+which is how `views/viewer._details` tells them apart.
+
+When the shown labels file changes (a facet switched), `views/viewer.render` clears the
+selection and the dropdowns, as `on_layer` does for a layer switch.
+
+Speed at 20,000 labels, measured on `examples/supervoxels/` (numbers in its README):
+- `tables.index_by_id` / `index_grouped` replace a per-label copy of every row; without
+  them 200 labels took 12 s.
+- `views/viewer._cached_hover_index` keeps the hover index (the bucket files) across reruns,
+  keyed on the study folder, blocks, labels source, facet choice and the change time of the
+  names file and every table read. Blocks that look for a file per label (`image`) are not
+  cached. A click's Python rerun went from 0.95 s to 0.02 s.
+- `label_ids` (from the names table) lets the browser skip two passes over the label volume
+  on load (200 to 235 ms at 70.8 M voxels, 5 ms after). The centre of a label is found when it
+  is selected (`labels.anchorOf`), one extra pass per selection (about 100 ms more at 70.8 M voxels).
+- The names (576 KB at 20,000) are still sent as `labels` with the viewer data: an unchanged
+  component value is not resent on a rerun (a click's websocket traffic was a few KB), so
+  they were not moved to a file.
+- Switching resolution still reloads the image (a new mount). Loading only the new overlay
+  stays under "Faster layer switch".
 
 ## Open work (built on this foundation)
 
@@ -207,8 +236,6 @@ to `viewer/src/views.ts`; C adds its parameters next to them.
 
 - A faster layer switch: load only the new layer, not the scan again.
 - Forest and line charts from a long table (#34).
-- Supervoxels: one popup with every map's beta/p (#35). Popup details already load per label
-  on hover, so 20k labels stay quick (`examples/support/supervoxel_stress`).
 - Python hook: custom views and computed sources referenced by name (#41).
 
 The lab's own folder layout (their Nov 2026 data-structure slide) is the convention;
