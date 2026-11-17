@@ -259,6 +259,19 @@ nothing is selected. Labels numbered above 255 are not dimmed: Cornerstone build
 labelmap colour table from at most 256 entries (`labelmapDisplay.js`).
 Tests: `vizlish_viewer_test.py`, `vizlish_page_views_test.py`, `popup.test.ts`.
 
+## Streaming large scans (built)
+
+`_slabs.py` rewrites a local NIfTI of 8 MB or more (`MIN_BYTES`) once per server run as
+gzip members of 4 slices each, in a private temporary folder, and `_viewer._volume_url`
+sends their URLs and byte offsets to the browser as `streams`. In the browser,
+`viewer/src/slabs.ts` is the `nifti:` image loader: a slice of a streamed volume comes
+from its slab (one byte-range request, unpacked with the browser's own gzip); any other
+volume loads whole through the NIfTI loader. Cornerstone's interleaved retrieve order
+loads the middle slice and both ends first, then every 4th slice, then the rest. The
+image is attached to the viewports as soon as its volume exists; overlays, label scans
+and the hover still wait for their volume to be complete. 4D and big-endian volumes
+load whole.
+
 ## Open work (built on this foundation)
 
 D (orientations) is built: a viewer's `orientations` and `start` pass through `vz.viewer`

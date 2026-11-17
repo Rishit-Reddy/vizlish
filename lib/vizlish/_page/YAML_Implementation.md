@@ -10,6 +10,8 @@ can't describe (custom computation or charts), and that hook comes later.
 
 The pages are served live by a Vizlish server (a lab machine). Large scans stay on
 that server; the browser loads them from it.
+A large scan (8 MB or more) is streamed: the browser shows the middle slice first,
+then every 4th slice, then the rest, while the page is already usable.
 
 ## Mental model
 

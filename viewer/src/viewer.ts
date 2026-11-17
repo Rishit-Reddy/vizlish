@@ -23,6 +23,7 @@ import { createLoader, createToolGroup, initOnce } from "./cornerstone"
 import { createHeatmap, formatValue, type HeatmapOptions } from "./heatmap"
 import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
 import { bindPointer } from "./pointer"
+import { addSlabs } from "./slabs"
 import type { Block } from "./blocks"
 import { createPopup, withDetails, withRows } from "./popup"
 import type { Component, Live, ViewerData } from "./types"
@@ -259,8 +260,10 @@ export default function (component: Component) {
     )
     createToolGroup(toolGroupId, engineId, viewportIds, isHeatmap ? baseVolumeId : undefined)
 
-    // Both files download at once; the overlay is attached after the image.
-    const baseLoading = loader.load("Image", data.base_url, baseVolumeId)
+    // All files download at once. The image is shown as soon as its volume exists
+    // and fills in slice by slice; an overlay is attached once it is complete.
+    addSlabs(data.streams ?? undefined)
+    const baseStarting = loader.start("Image", data.base_url, baseVolumeId)
     const maskLoading = data.mask_url ? loader.load("Overlay", data.mask_url, maskVolumeId) : undefined
     const regionLoading =
       isHeatmap && data.regions_url ? loader.load("Regions", data.regions_url, regionVolumeId) : undefined
@@ -269,7 +272,7 @@ export default function (component: Component) {
     maskLoading?.catch(() => {})
     regionLoading?.catch(() => {})
     for (const loading of alsoLoading) loading.catch(() => {})
-    const base = await baseLoading
+    const { volume: base, done: baseDone } = await baseStarting
     if (disposed) return
     const setImageWindow = () => {
       if (!data.window) return
@@ -277,6 +280,10 @@ export default function (component: Component) {
         views.viewport(i)?.setProperties({ voiRange: { lower: data.window[0], upper: data.window[1] } }, baseVolumeId)
       }
     }
+
+    await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], viewportIds)
+    setImageWindow()
+    views.setMode(views.getMode())
 
     if (isHeatmap && maskLoading) {
       // The heatmap is a second volume stacked on the image; it may use a coarser grid.
@@ -290,9 +297,6 @@ export default function (component: Component) {
         elements: views.elements,
         signal: ac.signal,
       })
-    } else {
-      await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], viewportIds)
-      setImageWindow()
     }
 
     // A label volume must share the image's grid; a heatmap's regions are drawn as outlines.
@@ -314,7 +318,7 @@ export default function (component: Component) {
       await labels.attach(mask as Types.IImageVolume, labelName, isHeatmap, data.label_ids)
     }
 
-    await Promise.all(alsoLoading)
+    await Promise.all([baseDone, ...alsoLoading])
     if (disposed) return
     views.setMode(views.getMode())
     ready = true
