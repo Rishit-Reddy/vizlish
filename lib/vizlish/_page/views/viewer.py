@@ -114,14 +114,38 @@ def check(view: Model, ctx: Context, path: str, errors: list[str]) -> None:
         seen: set[str] = set()
         for i, layer in enumerate(view.layers):
             at = f"{path}.layers[{i}]"
-            if layer.labels in seen:
-                errors.append(f"{at}.labels: {layer.labels!r} is already a layer")
-            seen.add(layer.labels)
+            if not (layer.labels or layer.map):
+                errors.append(f"{at}: give `labels` (a mask) or `map` (a result map)")
+                continue
+            named = layers_.name(layer)
+            if named in seen:
+                key = "map" if layer.map else "labels"
+                errors.append(f"{at}.{key}: {named!r} is already a layer")
+            seen.add(named)
             _check_layer(layer, ctx, at, name, errors)
+            _check_layer_map(layer, ctx, at, errors)
+        if view.map and any(layer.map for layer in view.layers):
+            errors.append(
+                f"{path}.map: with a map in `layers`, give each map its own layer"
+            )
     else:
         _check_layer(view, ctx, path, name, errors)
     _check_highlight(view, path, errors)
     _check_map(view, ctx, path, errors)
+
+
+def _check_layer_map(
+    layer: layers_.Layer, ctx: Context, path: str, errors: list[str]
+) -> None:
+    """A map layer names a map source and, optionally, a colormap source."""
+    if layer.map and not isinstance(ctx.sources.get(layer.map), MapSource):
+        errors.append(f"{path}.map: {layer.map!r} is not a map source")
+    if layer.colormap and not layer.map:
+        errors.append(f"{path}.colormap: only used with `map`; add one or delete this")
+    elif layer.colormap and not isinstance(
+        ctx.sources.get(layer.colormap), ColormapSource
+    ):
+        errors.append(f"{path}.colormap: {layer.colormap!r} is not a colormap source")
 
 
 def _check_layer(
@@ -193,12 +217,17 @@ def _check_click(
 
 
 def _check_highlight(view: Model, path: str, errors: list[str]) -> None:
+    """Highlighting is for masks over the image; map layers are drawn without it."""
     if view.highlight and view.map:
         errors.append(
             f"{path}.highlight: only for labels drawn over the image, not with `map`"
         )
-    elif view.highlight and not layers_.of(view):
-        errors.append(f"{path}.highlight: needs `labels` or `layers` to highlight")
+    elif view.highlight and not any(
+        layer.labels and not layer.map for layer in layers_.of(view)
+    ):
+        errors.append(
+            f"{path}.highlight: needs `labels` or a mask in `layers` to highlight"
+        )
 
 
 def _check_also(
@@ -209,20 +238,54 @@ def _check_also(
         errors.append(
             f"{path}.hover_also: shown in the popup, and `hover: none` has none"
         )
-    named = [also.labels for also in layer.hover_also]
+    named = [also.map or also.labels for also in layer.hover_also]
+    own_map = getattr(layer, "map", None)
     for i, also in enumerate(layer.hover_also):
         at = f"{path}.hover_also[{i}]"
-        source = ctx.sources.get(also.labels)
-        if also.labels == layer.labels:
+        if also.map:
+            _check_also_map(also.map, also, own_map, named[:i], ctx, at, errors)
+            continue
+        source = ctx.sources.get(also.labels) if also.labels else None
+        if not also.labels:
+            errors.append(f"{at}: give `labels` (a mask) or `map` (a result map)")
+        elif also.labels == layer.labels:
             errors.append(f"{at}: {also.labels!r} is this layer's own labels")
         elif also.labels in named[:i]:
             errors.append(f"{at}: {also.labels!r} is already in the list")
+        elif isinstance(source, MapSource):
+            errors.append(
+                f"{at}: {also.labels!r} is a map source; write `- map: {also.labels}`"
+            )
         elif not isinstance(source, LabelsSource):
             errors.append(f"{at}: {also.labels!r} is not a labels source")
         elif also.contents and not source.names:
             errors.append(f"{at}.contents: needs `labels` with a `names` table")
         for j, block in enumerate(also.contents):
             BLOCKS[block.type].check(block, ctx, f"{at}.contents[{j}]", errors)
+
+
+def _check_also_map(
+    name: str,
+    also: layers_.HoverAlso,
+    own_map: str | tuple[str, ...] | None,
+    earlier: list[str | None],
+    ctx: Context,
+    at: str,
+    errors: list[str],
+) -> None:
+    """A `hover_also` map: another map source, shown as its value; no labels, no rows."""
+    if also.labels:
+        errors.append(f"{at}: give either `labels` or `map`, not both")
+    elif name == own_map or (isinstance(own_map, tuple) and name in own_map):
+        errors.append(f"{at}.map: {name!r} is already drawn by this viewer")
+    elif name in earlier:
+        errors.append(f"{at}: {name!r} is already in the list")
+    elif not isinstance(ctx.sources.get(name), MapSource):
+        errors.append(f"{at}.map: {name!r} is not a map source")
+    if also.contents:
+        errors.append(
+            f"{at}.contents: a map has no labels to show rows for; it shows its value"
+        )
 
 
 def _popup_blocks(layer: layers_.Layer) -> tuple[Block, ...]:
@@ -330,27 +393,33 @@ def _switch_layer(
     ctx: Context,
     on_change: Callable[[], None],
 ) -> layers_.Layer | None:
-    """The labels layer shown: the only one, or the one picked on a "Layer" switch."""
+    """The layer shown: the only one, or the one picked on a "Layer" switch."""
     if len(shown) < 2:
         return shown[0] if shown else None
     picked: str = st.radio(
         "Layer",
-        [layer.labels for layer in shown],
+        [layers_.name(layer) for layer in shown],
         format_func=lambda source: _title(ctx, source),
         horizontal=True,
         key=key,
         on_change=on_change,
     )
-    return next(layer for layer in shown if layer.labels == picked)
+    return next(layer for layer in shown if layers_.name(layer) == picked)
 
 
 def _also(
-    entry: layers_.HoverAlso, ctx: Context
+    labels: str, contents: tuple[Block, ...], ctx: Context
 ) -> tuple[str, Path, dict[int, str], dict[int, Any] | None]:
     """One `hover_also` mask for `vz.viewer`: its title, file, names and popup rows."""
-    path, names = ctx.labels(entry.labels)
-    details = _details(entry.contents, names, ctx) if entry.contents else None
-    return _title(ctx, entry.labels), path, names, details
+    path, names = ctx.labels(labels)
+    details = _details(contents, names, ctx) if contents else None
+    return _title(ctx, labels), path, names, details
+
+
+def _also_map(name: str, ctx: Context) -> tuple[str, Path, float]:
+    """One `hover_also` map for `vz.viewer`: its title, file and no-data value."""
+    source = ctx.map(name)
+    return _title(ctx, name), ctx.path(source.path), source.nodata
 
 
 def _title(ctx: Context, source: str) -> str:
@@ -376,7 +445,9 @@ def render(view: Model, ctx: Context, name: str) -> None:
     all_layers = layers_.of(view)
     # Each layer has its own dropdown; the first keeps the original widget key.
     picks = {
-        layer.labels: f"{key}_pick" if i == 0 else f"{key}_pick_{layer.labels}"
+        layers_.name(layer): f"{key}_pick"
+        if i == 0
+        else f"{key}_pick_{layers_.name(layer)}"
         for i, layer in enumerate(all_layers)
     }
 
@@ -389,8 +460,14 @@ def render(view: Model, ctx: Context, name: str) -> None:
     if view.title:
         st.subheader(view.title)
     layer = _switch_layer(all_layers, layers_.switch_key(name, ctx.copy), ctx, on_layer)
-    map_name = _switch_map(view.map, f"{key}_map", ctx)
-    overlay, names = ctx.labels(layer.labels) if layer else (None, {})
+    # A map layer brings its own map; otherwise the viewer's `map`, if any, is drawn.
+    if layer and layer.map:
+        map_name: str | None = layer.map
+        colormap = layer.colormap
+    else:
+        map_name = _switch_map(view.map, f"{key}_map", ctx)
+        colormap = view.colormap
+    overlay, names = ctx.labels(layer.labels) if layer and layer.labels else (None, {})
     # A facet can switch the labels file; its labels are numbered differently.
     shown_file = f"{key}_labels_file"
     if shown_file in st.session_state and st.session_state[shown_file] != str(overlay):
@@ -413,28 +490,28 @@ def render(view: Model, ctx: Context, name: str) -> None:
         label = label if label in names else None  # the background selects nothing
         st.session_state[chosen] = label
         if has_dropdown and layer:
-            st.session_state[picks[layer.labels]] = names.get(label) if label else None
+            pick = picks[layers_.name(layer)]
+            st.session_state[pick] = names.get(label) if label else None
 
     if has_dropdown and layer:
+        pick = picks[layers_.name(layer)]
 
         def on_pick() -> None:
-            st.session_state[chosen] = by_name.get(
-                st.session_state[picks[layer.labels]]
-            )
+            st.session_state[chosen] = by_name.get(st.session_state[pick])
 
         picked = st.selectbox(
             layer.dropdown_label,
             list(by_name),
             index=None,
             placeholder=_PLACEHOLDER,
-            key=picks[layer.labels],
+            key=pick,
             on_change=on_pick,
         )
         selected = by_name.get(picked) if picked else None
     window = tuple(view.window) if view.window else None
     shown = _popup_blocks(layer) if layer else ()
     details = hover_index = None
-    if shown and layer:
+    if shown and layer and layer.labels:
         mtimes = _watched_mtimes(shown, layer.labels, ctx)
         if mtimes is None:
             details = _details(shown, names, ctx)
@@ -457,7 +534,11 @@ def render(view: Model, ctx: Context, name: str) -> None:
     )
     # A viewer without labels still sets its own popup (e.g. over a map).
     show_popup = (layer.hover if layer else view.hover) != "none"
-    also = [_also(entry, ctx) for entry in (layer or view).hover_also]
+    entries = (layer or view).hover_also
+    also = [
+        _also(entry.labels, entry.contents, ctx) for entry in entries if entry.labels
+    ]
+    also_maps = [_also_map(entry.map, ctx) for entry in entries if entry.map]
     if map_name:
         # The map is drawn as a heatmap; the labels, if any, are its regions.
         source = ctx.map(map_name)
@@ -471,7 +552,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
             selected=selected,
             window=window,  # type: ignore[arg-type]
             overlay_type="heatmap",
-            colormap=ctx.colormap(view.colormap) if view.colormap else None,
+            colormap=ctx.colormap(colormap) if colormap else None,
             overlay_nodata=source.nodata,
             overlay_label=source.label,
             overlay_opacity=view.opacity,
@@ -479,9 +560,10 @@ def render(view: Model, ctx: Context, name: str) -> None:
             regions=overlay,
             show_popup=show_popup,
             hover_also=also,
+            hover_maps=also_maps,
             click_details=click_details,
             click_selects=click_mode != "none",
-            highlight=view.highlight,
+            highlight=False,  # highlighting is for masks; a map keeps its colours
             loading=view.loading,
             orientations=view.orientations,
             start=view.start,
@@ -501,6 +583,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
             window=window,  # type: ignore[arg-type]
             show_popup=show_popup,
             hover_also=also,
+            hover_maps=also_maps,
             click_details=click_details,
             click_selects=click_mode != "none",
             highlight=view.highlight,

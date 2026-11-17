@@ -419,6 +419,7 @@ def viewer(
     regions: str | os.PathLike[str] | None = None,
     show_popup: bool = True,
     hover_also: Sequence[tuple[Any, ...]] = (),
+    hover_maps: Sequence[tuple[str, str | os.PathLike[str], float]] = (),
     click_details: dict[int, dict[str, Any]] | None = None,
     click_selects: bool = True,
     highlight: bool = False,
@@ -570,6 +571,14 @@ def viewer(
         ``details``, adds that label's rows and blocks after the row; it is
         fetched on first hover, like ``details``. The volumes are loaded but not
         drawn, and may use their own grid. Empty (default) adds nothing.
+    hover_maps : sequence of (str, str or Path, float)
+        More result maps whose value at the voxel under the pointer is shown,
+        each as ``(title, path, nodata)``: hovering adds a row such as
+        ``Fat fraction OR: 1.04`` to the popup and the line under the viewer,
+        except where the map holds ``nodata``. The maps are never drawn and may
+        use their own grid. Each is loaded the first time the pointer moves over
+        the scan, so a page that is never hovered never downloads them. Empty
+        (default) adds nothing.
     click_details : dict or None
         Shaped like ``details``. When given, clicking a label (or a region under
         a heatmap) pins a popup with that label's entry at the click. It stays
@@ -709,6 +718,23 @@ def viewer(
                 "hover": hover_buckets(also_details) if also_details else None,
             }
         )
+    also_maps = []
+    for entry in hover_maps:
+        if (
+            len(entry) != 3
+            or not isinstance(entry[0], str)
+            or isinstance(entry[2], bool)
+            or not isinstance(entry[2], (int, float))
+        ):
+            raise StreamlitAPIException(
+                "vz.viewer hover_maps takes (title, path, nodata) tuples, with a "
+                f"string title and a number for nodata; got {entry!r}.",
+                error_id="viewer-hover-maps-invalid",
+            )
+        title, path, nodata = entry
+        also_maps.append(
+            {"title": title, "url": _volume_url(path, streams), "nodata": float(nodata)}
+        )
     names = labels or {}
     if isinstance(selected, list):
         chosen = [_label(value, names) for value in selected]
@@ -749,6 +775,7 @@ def viewer(
             "click_selects": click_selects,
             "highlight": highlight,
             "also": also,
+            "also_maps": also_maps,
             "streams": streams or {},
         },
         height=height,

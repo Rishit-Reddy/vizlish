@@ -143,7 +143,18 @@ export function sliceScalars(header: ScaleHeader, raw: ArrayBuffer): Scalars {
 
 async function fetchSlab(index: SlabIndex, k: number): Promise<ArrayBuffer> {
   const [start, end] = [index.offsets[k], index.offsets[k + 1]]
-  const response = await fetch(index.url, { headers: { Range: `bytes=${start}-${end - 1}` } })
+  const bytes = `${start}-${end - 1}`
+  // This app's own server takes the range in the URL: then each slab has a URL of
+  // its own, which the browser keeps in its cache (it keeps no Range responses), so a
+  // page reload unpacks the slabs without downloading them again.
+  const url = new URL(index.url, location.href)
+  if (url.origin === location.origin) {
+    url.searchParams.set("bytes", bytes)
+    const own = await fetch(url.href)
+    if (!own.ok) throw new Error(`HTTP ${own.status}`)
+    return new Response(own.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
+  }
+  const response = await fetch(index.url, { headers: { Range: `bytes=${bytes}` } })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   // A server that ignores the range sends the whole file: cut the slab out of it.
   const packed = response.status === 206 ? response.body! : new Blob([await response.arrayBuffer()]).slice(start, end).stream()

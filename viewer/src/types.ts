@@ -30,7 +30,15 @@ export interface ViewerData {
   click_selects?: boolean // false: a click does not change the selection
   highlight?: boolean // hovering a label brightens it and dims the others
   also?: AlsoLabels[] | null // more label volumes named at the voxel under the pointer
+  also_maps?: AlsoMap[] | null // more result maps whose value at the pointer is shown
   streams?: Record<string, SlabIndex> | null // volume URL -> its slabs, for volumes fetched a few slices at a time
+}
+
+/** A result map that is not drawn, only read on hover, e.g. the other odds ratio. */
+export interface AlsoMap {
+  title: string // the row's title in the popup, e.g. "Fat fraction OR"
+  url: string // loaded the first time the pointer moves over the scan
+  nodata: number // the value meaning "no data": no row there
 }
 
 /** A label volume that is not drawn, only named on hover, e.g. the organ under a tissue. */
