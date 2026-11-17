@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import stat
 import threading
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,7 @@ from vizlish import _nrrd, _slabs, _viewer
 
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
+from streamlit.testing.v1.util import patch_config_options
 from streamlit.web.server.starlette import vizlish_file_routes as routes
 
 if TYPE_CHECKING:
@@ -60,13 +62,72 @@ def test_route_serves_registered_file_and_ranges(
     full = client.get(f"/_stcore/vizlish-files/{served}")
     assert full.status_code == 200
     assert full.content == volume.read_bytes()
-    assert full.headers["cache-control"] == "no-cache"
+    assert full.headers["cache-control"] == "private, max-age=31536000, immutable"
 
     part = client.get(
         f"/_stcore/vizlish-files/{served}", headers={"Range": "bytes=10-19"}
     )
     assert part.status_code == 206
     assert part.content == volume.read_bytes()[10:20]
+
+
+def test_route_serves_a_byte_range_named_in_the_url(
+    volume: Path, client: TestClient
+) -> None:
+    """`?bytes=a-b` answers with those bytes as a whole, cacheable response."""
+    served = routes.register_file(volume)
+    part = client.get(f"/_stcore/vizlish-files/{served}?bytes=10-19")
+    assert part.status_code == 200
+    assert part.content == volume.read_bytes()[10:20]
+    assert "immutable" in part.headers["cache-control"]
+
+
+@pytest.mark.parametrize("wanted", ["19-10", "5-", "a-b", "0-99999"])
+def test_route_refuses_a_bad_byte_range(
+    volume: Path, client: TestClient, wanted: str
+) -> None:
+    """A backwards, open, non-numeric or too long range is refused, not guessed."""
+    served = routes.register_file(volume)
+    assert (
+        client.get(f"/_stcore/vizlish-files/{served}?bytes={wanted}").status_code == 416
+    )
+
+
+def _touch(path: Path, content: bytes) -> None:
+    """Rewrite ``path`` with a modification time that surely differs."""
+    before = path.stat().st_mtime_ns
+    path.write_bytes(content)
+    os.utime(path, ns=(before + 10**9, before + 10**9))
+
+
+def test_a_changed_file_gets_a_new_url(volume: Path, client: TestClient) -> None:
+    """The cached copy of a URL never goes stale: a new version has a new URL."""
+    old = routes.register_file(volume)
+    _touch(volume, b"new scan")
+    new = routes.register_file(volume)
+    assert new != old
+    assert new.endswith("/ct.nii.gz")
+    response = client.get(f"/_stcore/vizlish-files/{new}")
+    assert response.content == b"new scan"
+    assert "immutable" in response.headers["cache-control"]
+
+
+def test_an_old_url_serves_the_changed_file_without_keeping_it(
+    volume: Path, client: TestClient
+) -> None:
+    """A page that still has the old URL gets the file, but the browser revalidates."""
+    old = routes.register_file(volume)
+    _touch(volume, b"new scan")
+    response = client.get(f"/_stcore/vizlish-files/{old}")
+    assert response.content == b"new scan"
+    assert response.headers["cache-control"] == "no-cache"
+
+
+def test_the_url_depends_on_the_server_secret(volume: Path) -> None:
+    """Without the secret a token cannot be worked out from a known path."""
+    first = routes.register_file(volume)
+    with patch_config_options({"server.cookieSecret": "another secret"}):
+        assert routes.register_file(volume) != first
 
 
 def test_route_refuses_unregistered_tokens_and_wrong_names(

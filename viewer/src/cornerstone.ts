@@ -80,12 +80,18 @@ export function createToolGroup(
 // A volume load gives up when no data has arrived for this long.
 const STALL_MS = 60_000
 
-// Fetch the first byte, so a missing file or a dead link fails with a clear
-// message: the NIfTI loader never settles when its request fails.
+// Check the file is there, so a missing file or a dead link fails with a clear
+// message: the NIfTI loader never settles when its request fails. Files this app
+// serves get a HEAD request: a partial (Range) response would stop the browser
+// from caching the full download, so a page reload would fetch the scan again.
+// Other servers get the first byte instead, since some (e.g. presigned links)
+// refuse HEAD.
 async function checkReachable(what: string, url: string, signal: AbortSignal): Promise<void> {
+  const ownFile = new URL(url).origin === location.origin
+  const probe: RequestInit = ownFile ? { method: "HEAD" } : { headers: { Range: "bytes=0-0" } }
   let response: Response
   try {
-    response = await fetch(url, { headers: { Range: "bytes=0-0" }, signal })
+    response = await fetch(url, { ...probe, signal })
   } catch (err) {
     if (signal.aborted) throw err
     throw new Error(`Could not reach the ${what.toLowerCase()} file (${err instanceof Error ? err.message : err}).`)
