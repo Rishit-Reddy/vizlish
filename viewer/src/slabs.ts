@@ -1,8 +1,9 @@
 // Large volumes arrive in slabs: gzip members of a few slices each, which the
 // server writes once (lib/vizlish/_slabs.py). Each slab is fetched with a byte
 // range and unpacked by the browser's own gzip, so a slice can be shown while
-// the rest of the volume is still loading. Other volumes load whole, through the
-// NIfTI loader as before.
+// the rest of the volume is still loading. Slabs are fetched a few at a time,
+// nearest to the slice on screen first, so loading follows the user's scrolling.
+// Other volumes load whole, through the NIfTI loader as before.
 import { Enums, eventTarget, metaData, triggerEvent, utilities } from "@cornerstonejs/core"
 import { Enums as NiftiEnums, cornerstoneNiftiImageLoader } from "@cornerstonejs/nifti-volume-loader"
 
@@ -21,6 +22,67 @@ const absolute = (url: string) => new URL(url, location.href).href
 const indexes = new Map<string, SlabIndex>() // volume URL -> its slabs
 const slabs = new Map<string, { data: Promise<ArrayBuffer>; left: number }>() // unpacked, until every slice is taken
 const delivered = new Map<string, number>() // volume URL -> slices made so far
+const focus = new Map<string, number>() // volume URL -> the slice on screen
+
+// Browsers open about 6 connections per server; more requests would only queue there,
+// out of our control.
+const MAX_FETCHES = 6
+export interface Waiting {
+  url: string // the volume's URL
+  slice: number // the slab's middle slice
+  slices: number // the volume's slice count
+}
+const waiting: (Waiting & { run: () => void })[] = []
+let fetching = 0
+
+// The waiting slab nearest to the slice on screen of its volume (the middle slice
+// until the viewer reports one). ponytail: a linear scan per fetch; a few thousand
+// slabs at most.
+export function nearest(queue: readonly Waiting[], focusOf: (url: string) => number | undefined): number {
+  let best = -1
+  let bestDistance = Infinity
+  queue.forEach((w, i) => {
+    const distance = Math.abs(w.slice - (focusOf(w.url) ?? w.slices / 2))
+    if (distance < bestDistance) [best, bestDistance] = [i, distance]
+  })
+  return best
+}
+
+function pump(): void {
+  while (fetching < MAX_FETCHES && waiting.length) {
+    const [next] = waiting.splice(nearest(waiting, (url) => focus.get(url)), 1)
+    fetching++
+    next.run()
+  }
+}
+
+function queueSlab(url: string, index: SlabIndex, k: number): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const slice = k * index.slab + index.slab / 2
+    waiting.push({
+      url,
+      slice,
+      slices: index.slices,
+      run: () =>
+        fetchSlab(index, k)
+          .then(resolve, reject)
+          .finally(() => {
+            fetching--
+            pump()
+          }),
+    })
+    pump()
+  })
+}
+
+// Where the viewer is, as a fraction from the first slice (0) to the last (1), for
+// each volume at `urls` (a map may be on a coarser grid): slabs near it load next.
+export function focusAt(urls: string[], fraction: number): void {
+  for (const url of urls) {
+    const index = indexes.get(absolute(url))
+    if (index) focus.set(absolute(url), fraction * (index.slices - 1))
+  }
+}
 
 // Volumes the server sent slabs for, keyed by the volume URL.
 export function addSlabs(streams: Record<string, SlabIndex> | undefined): void {
@@ -89,13 +151,13 @@ async function fetchSlab(index: SlabIndex, k: number): Promise<ArrayBuffer> {
 }
 
 // The unpacked slab holding slice `frame`; kept until each of its slices is made.
-function slabFor(index: SlabIndex, frame: number): Promise<ArrayBuffer> {
+function slabFor(url: string, index: SlabIndex, frame: number): Promise<ArrayBuffer> {
   const k = Math.floor(frame / index.slab)
   const key = `${index.url}#${k}`
   let entry = slabs.get(key)
   if (!entry) {
     const count = Math.min(index.slab, index.slices - k * index.slab)
-    entry = { data: fetchSlab(index, k), left: count }
+    entry = { data: queueSlab(url, index, k), left: count }
     entry.data.catch(() => slabs.delete(key)) // a later request tries again
     slabs.set(key, entry)
   }
@@ -109,7 +171,7 @@ async function loadSlice(url: string, index: SlabIndex, frame: number, imageId: 
   const pixel = metaData.get(Enums.MetadataModules.IMAGE_PIXEL, imageId)
   const { rows, columns } = plane
   const size = rows * columns * STORED[header.datatypeCode].bytes
-  const data = await slabFor(index, frame)
+  const data = await slabFor(url, index, frame)
   const offset = (frame % index.slab) * size
   const pixelData = sliceScalars(header, data.slice(offset, offset + size))
   const done = (delivered.get(url) ?? 0) + 1

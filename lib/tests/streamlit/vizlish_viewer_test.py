@@ -781,3 +781,15 @@ def test_viewer_sends_the_slabs_of_a_large_volume(
     assert list(mounted["data"]["streams"]) == [base]
     assert mounted["data"]["streams"][base]["url"].endswith(".slabs")
     assert mounted["data"]["streams"][base]["slices"] == 6
+    vz.viewer(path, key="whole", loading="whole")
+    assert mounted["data"]["streams"] == {}
+
+
+def test_viewer_rejects_an_unknown_loading(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A wrong `loading` raises before anything is mounted."""
+    with pytest.raises(StreamlitAPIException) as error:
+        vz.viewer(volume, key="v", loading="stream")  # type: ignore[arg-type]
+    assert error.value.error_id == "viewer-bad-loading"
+    assert mounted == {}

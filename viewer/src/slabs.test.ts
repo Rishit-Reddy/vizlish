@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib"
 import { metaData } from "@cornerstonejs/core"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { addSlabs, niftiImageLoader, sliceScalars } from "./slabs"
+import { addSlabs, nearest, niftiImageLoader, sliceScalars } from "./slabs"
 
 const bytes = (values: ArrayLike<number>, Type: { new (v: ArrayLike<number>): { buffer: ArrayBufferLike } }) =>
   new Type(values).buffer as ArrayBuffer
@@ -63,5 +63,31 @@ describe("niftiImageLoader", () => {
     expect([image.minPixelValue, image.maxPixelValue]).toEqual([12, 15])
     expect(ranges).toEqual([`bytes=${slab0.length}-${file.length - 1}`])
     vi.unstubAllGlobals()
+  })
+})
+
+describe("nearest", () => {
+  const queue = [
+    { url: "a", slice: 2, slices: 100 },
+    { url: "a", slice: 50, slices: 100 },
+    { url: "a", slice: 90, slices: 100 },
+    { url: "b", slice: 10, slices: 20 },
+  ]
+
+  it("starts at the middle slice until the viewer reports one", () => {
+    expect(nearest(queue.slice(0, 3), () => undefined)).toBe(1)
+  })
+
+  it("follows the slice on screen when the user scrolls", () => {
+    expect(nearest(queue.slice(0, 3), () => 85)).toBe(2)
+    expect(nearest(queue.slice(0, 3), () => 0)).toBe(0)
+  })
+
+  it("weighs each volume by its own slice on screen", () => {
+    expect(nearest(queue, (url) => (url === "a" ? 60 : 10))).toBe(3)
+  })
+
+  it("is -1 when nothing is waiting", () => {
+    expect(nearest([], () => 0)).toBe(-1)
   })
 })

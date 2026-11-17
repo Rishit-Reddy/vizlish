@@ -23,7 +23,7 @@ import { createLoader, createToolGroup, initOnce } from "./cornerstone"
 import { createHeatmap, formatValue, type HeatmapOptions } from "./heatmap"
 import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
 import { bindPointer } from "./pointer"
-import { addSlabs } from "./slabs"
+import { addSlabs, focusAt } from "./slabs"
 import type { Block } from "./blocks"
 import { createPopup, withDetails, withRows } from "./popup"
 import type { Component, Live, ViewerData } from "./types"
@@ -102,6 +102,7 @@ export default function (component: Component) {
   let engine: RenderingEngine | undefined
   let disposed = false
   let ready = false // volumes loaded and overlay attached
+  let shown = false // the image is in the viewports: it can be scrolled while it streams in
 
   // Loading overlay: what is still loading, or the error that stopped it.
   const showStatus = (text: string | undefined, error = false) => {
@@ -284,12 +285,29 @@ export default function (component: Component) {
     await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }], viewportIds)
     setImageWindow()
     views.setMode(views.getMode())
+    shown = true
+
+    // Scrolling the axial view moves where the streamed volumes load next.
+    const streamed = [data.base_url, data.mask_url, data.regions_url, ...(data.also ?? []).map((a) => a.url)]
+    const axial = VIEWS.findIndex((v) => v.key === "ax")
+    const followScroll = () => {
+      const focal = views.viewport(axial)?.getCamera().focalPoint
+      if (!focal || !base.imageData) return
+      const last = base.imageIds.length - 1
+      const k = Math.min(Math.max(Math.round(utilities.transformWorldToIndex(base.imageData, focal)[2]), 0), last)
+      const frame = Number(base.imageIds[k].split("?frame=")[1])
+      focusAt(streamed.filter((url): url is string => !!url), frame / Math.max(last, 1))
+    }
+    views.elements[axial].addEventListener(Enums.Events.CAMERA_MODIFIED, followScroll, { signal: ac.signal })
 
     if (isHeatmap && maskLoading) {
       // The heatmap is a second volume stacked on the image; it may use a coarser grid.
       const mask = await maskLoading
       if (disposed) return
+      // The user may have scrolled the streaming image; keep each view where it is.
+      const cameras = viewportIds.map((_, i) => views.viewport(i)?.getCamera())
       await setVolumesForViewports(engine, [{ volumeId: baseVolumeId }, { volumeId: maskVolumeId }], viewportIds)
+      cameras.forEach((camera, i) => camera && views.viewport(i)?.setCamera(camera))
       setImageWindow()
       heatmap.attach(mask as Types.IImageVolume, heatmapOptions(cur), {
         bar: q("bar"),
@@ -343,14 +361,15 @@ export default function (component: Component) {
     const el = views.elements[idx]
     const slider = views.sliders[idx]
 
-    // Until the volumes are in, scrolling or dragging would ask the viewport for a
-    // volume it does not have yet (an uncaught Cornerstone error). These listeners
-    // are added before Cornerstone's, so stopping the event here keeps it from them.
+    // Until the image is in the viewports, scrolling or dragging would ask the
+    // viewport for a volume it does not have yet (an uncaught Cornerstone error).
+    // These listeners are added before Cornerstone's, so stopping the event here
+    // keeps it from them.
     for (const type of ["wheel", "mousedown", "touchstart"]) {
       el.addEventListener(
         type,
         (e) => {
-          if (!ready) e.stopImmediatePropagation()
+          if (!shown) e.stopImmediatePropagation()
         },
         { capture: true, signal: ac.signal },
       )
@@ -358,7 +377,7 @@ export default function (component: Component) {
 
     slider.oninput = () => {
       const vp = views.viewport(idx)
-      if (!vp || !ready) return
+      if (!vp || !shown) return
       utilities.jumpToSlice(el, { imageIndex: Number(slider.value) })
     }
     el.addEventListener(Enums.Events.CAMERA_MODIFIED, () => views.syncSlider(idx), { signal: ac.signal })

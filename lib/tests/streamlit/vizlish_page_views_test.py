@@ -174,6 +174,36 @@ def test_bad_orientations_are_reported_at_load(
     assert message in _problems(study)
 
 
+def test_the_viewer_streams_by_default_and_passes_loading(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Large scans follow the slice on screen unless study.yaml says `whole`."""
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["loading"] == "follow"
+    study.write_text(
+        _STUDY.replace(
+            "    window: [0, 800]\n", "    window: [0, 800]\n    loading: whole\n"
+        )
+    )
+    app = _run(study)
+    assert not app.exception
+    assert calls[-1]["loading"] == "whole"
+
+
+def test_a_misspelt_loading_is_reported_at_load(study: Path) -> None:
+    """A wrong `loading` value is named with its path and a suggestion."""
+    study.write_text(
+        _STUDY.replace(
+            "    window: [0, 800]\n", "    window: [0, 800]\n    loading: folow\n"
+        )
+    )
+    assert (
+        "views.scan.loading: 'folow' is not allowed; use one of 'follow', 'whole'; "
+        "did you mean 'follow'?"
+    ) in _problems(study)
+
+
 def test_the_dropdown_needs_label_names(study: Path) -> None:
     study.write_text(_STUDY.replace(", names: Data/names.txt", ""))
     assert (

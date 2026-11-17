@@ -1,11 +1,9 @@
 // One-time Cornerstone setup, the per-viewer tool group, and volume loading.
 import {
   Enums,
-  ProgressiveRetrieveImages,
   eventTarget,
   init as coreInit,
   imageLoader,
-  utilities,
   volumeLoader,
   type Types,
 } from "@cornerstonejs/core"
@@ -37,10 +35,8 @@ export function initOnce(): Promise<void> {
     styles.global.colorHighlighted = "#5CE6E6"
     styles.global.colorSelected = "#5CE6E6"
     annotation.config.style.setDefaultToolStyles(styles)
+    // Cornerstone asks for every slice at once; the slab loader decides the order.
     imageLoader.registerImageLoader("nifti", niftiImageLoader as never)
-    // Volumes load the middle slice (where a viewer opens) and both ends first,
-    // then every 4th slice, then the rest, so a picture appears early everywhere.
-    utilities.imageRetrieveMetadataProvider.add("volume", ProgressiveRetrieveImages.interleavedRetrieveStages)
     addTool(WindowLevelTool)
     addTool(ZoomTool)
     addTool(StackScrollTool)
