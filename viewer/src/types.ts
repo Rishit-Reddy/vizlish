@@ -1,3 +1,4 @@
+import type { SlabIndex } from "./slabs"
 import type { ColormapFile } from "./heatmap"
 import type { Passed } from "./helpers"
 import type { HoverIndex } from "./labels"
@@ -29,6 +30,7 @@ export interface ViewerData {
   click_selects?: boolean // false: a click does not change the selection
   highlight?: boolean // hovering a label brightens it and dims the others
   also?: AlsoLabels[] | null // more label volumes named at the voxel under the pointer
+  streams?: Record<string, SlabIndex> | null // volume URL -> its slabs, for volumes fetched a few slices at a time
 }
 
 /** A label volume that is not drawn, only named on hover, e.g. the organ under a tissue. */

@@ -10,6 +10,9 @@ can't describe (custom computation or charts), and that hook comes later.
 
 The pages are served live by a Vizlish server (a lab machine). Large scans stay on
 that server; the browser loads them from it.
+A large scan (8 MB or more) is streamed: the browser loads the slices nearest the one on
+screen first and follows the user's scrolling (`loading: follow`, the default). Set
+`loading: whole` on a viewer to load each file in one piece instead.
 
 ## Mental model
 

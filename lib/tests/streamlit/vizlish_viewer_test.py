@@ -6,11 +6,12 @@ import stat
 import threading
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pytest
 import vizlish as vz
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
-from vizlish import _viewer
+from vizlish import _nrrd, _slabs, _viewer
 
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
@@ -763,3 +764,32 @@ def test_viewer_rejects_bad_click_settings(
     with pytest.raises(StreamlitAPIException, match=match):
         vz.viewer(volume, key="v", **kwargs)
     assert not mounted
+
+
+def test_viewer_sends_the_slabs_of_a_large_volume(
+    mounted: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A large NIfTI volume's URL maps to its slab file; a small one has none."""
+    monkeypatch.setattr(_slabs, "_cache_dir", lambda: tmp_path)
+    path = tmp_path / "big.nii.gz"
+    _nrrd.write_nifti(path, np.zeros((4, 3, 6), np.int16), np.eye(4))
+    vz.viewer(path, key="small")
+    assert mounted["data"]["streams"] == {}
+    monkeypatch.setattr(_slabs, "MIN_BYTES", 0)
+    vz.viewer(path, key="large")
+    base = mounted["data"]["base_url"]
+    assert list(mounted["data"]["streams"]) == [base]
+    assert mounted["data"]["streams"][base]["url"].endswith(".slabs")
+    assert mounted["data"]["streams"][base]["slices"] == 6
+    vz.viewer(path, key="whole", loading="whole")
+    assert mounted["data"]["streams"] == {}
+
+
+def test_viewer_rejects_an_unknown_loading(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """A wrong `loading` raises before anything is mounted."""
+    with pytest.raises(StreamlitAPIException) as error:
+        vz.viewer(volume, key="v", loading="stream")  # type: ignore[arg-type]
+    assert error.value.error_id == "viewer-bad-loading"
+    assert mounted == {}

@@ -1,5 +1,12 @@
 // One-time Cornerstone setup, the per-viewer tool group, and volume loading.
-import { Enums, eventTarget, init as coreInit, imageLoader, volumeLoader } from "@cornerstonejs/core"
+import {
+  Enums,
+  eventTarget,
+  init as coreInit,
+  imageLoader,
+  volumeLoader,
+  type Types,
+} from "@cornerstonejs/core"
 import {
   Enums as ToolsEnums,
   PanTool,
@@ -11,12 +18,9 @@ import {
   annotation,
   init as toolsInit,
 } from "@cornerstonejs/tools"
-import {
-  Enums as NiftiEnums,
-  cornerstoneNiftiImageLoader,
-  createNiftiImageIdsAndCacheMetadata,
-} from "@cornerstonejs/nifti-volume-loader"
+import { Enums as NiftiEnums, createNiftiImageIdsAndCacheMetadata } from "@cornerstonejs/nifti-volume-loader"
 import { progressText } from "./helpers"
+import { niftiImageLoader } from "./slabs"
 
 // Loaders, tools and workers are registered once per page, however many
 // viewers mount. ponytail: no teardown; the page owns them until unload.
@@ -31,7 +35,8 @@ export function initOnce(): Promise<void> {
     styles.global.colorHighlighted = "#5CE6E6"
     styles.global.colorSelected = "#5CE6E6"
     annotation.config.style.setDefaultToolStyles(styles)
-    imageLoader.registerImageLoader("nifti", cornerstoneNiftiImageLoader as never)
+    // Cornerstone asks for every slice at once; the slab loader decides the order.
+    imageLoader.registerImageLoader("nifti", niftiImageLoader as never)
     addTool(WindowLevelTool)
     addTool(ZoomTool)
     addTool(StackScrollTool)
@@ -121,10 +126,14 @@ export function createLoader(report: (text: string) => void, isDisposed: () => b
   eventTarget.addEventListener(NiftiEnums.Events.NIFTI_VOLUME_PROGRESS, onProgress)
   eventTarget.addEventListener(Enums.Events.IMAGE_LOAD_FAILED, onImageFailed)
 
-  // Resolves once every voxel has arrived: volume.load() returns as soon as the
-  // slices are requested. Fails when the file is missing, is not NIfTI, or no
-  // data arrives for STALL_MS.
-  const load = async (what: string, source: string, volumeId: string) => {
+  // Creates the volume and starts loading it. `done` resolves once every voxel
+  // has arrived (volume.load() returns as soon as the slices are requested); it
+  // fails when the file is missing, is not NIfTI, or no data arrives for STALL_MS.
+  const start = async (
+    what: string,
+    source: string,
+    volumeId: string,
+  ): Promise<{ volume: Types.IImageVolume; done: Promise<Types.IImageVolume> }> => {
     // Files the app serves itself arrive as paths relative to the page.
     const url = new URL(source, location.href).href
     const file: { what: string; active: number; failed?: string } = { what, active: Date.now() }
@@ -144,21 +153,30 @@ export function createLoader(report: (text: string) => void, isDisposed: () => b
     const imageIds = await Promise.race([header, stalled]).finally(() => clearTimeout(timer))
     if (!imageIds?.length) throw notNifti
     const volume = await volumeLoader.createAndCacheVolume(volumeId, { imageIds })
-    await volume.load()
-    const loadStatus = (volume as unknown as { loadStatus?: { loaded: boolean } }).loadStatus
-    while (loadStatus && !loadStatus.loaded && !isDisposed()) {
-      if (file.failed) throw new Error(`The ${what.toLowerCase()} file could not be read: ${file.failed}`)
-      if (Date.now() - file.active > STALL_MS) {
-        throw new Error(`The ${what.toLowerCase()} file sent no data for 60 s.`)
+    file.active = Date.now()
+    volume.load()
+    const done = (async () => {
+      const loadStatus = (volume as unknown as { loadStatus?: { loaded: boolean } }).loadStatus
+      while (loadStatus && !loadStatus.loaded && !isDisposed()) {
+        if (file.failed) throw new Error(`The ${what.toLowerCase()} file could not be read: ${file.failed}`)
+        if (Date.now() - file.active > STALL_MS) {
+          throw new Error(`The ${what.toLowerCase()} file sent no data for 60 s.`)
+        }
+        await new Promise((r) => setTimeout(r, 100))
       }
-      await new Promise((r) => setTimeout(r, 100))
-    }
-    progress.delete(what)
-    show()
-    return volume
+      progress.delete(what)
+      show()
+      return volume
+    })()
+    done.catch(() => {}) // the caller awaits it; this only keeps an early failure from being "unhandled"
+    return { volume, done }
   }
 
+  // The volume, once every voxel has arrived.
+  const load = async (what: string, source: string, volumeId: string) => (await start(what, source, volumeId)).done
+
   return {
+    start,
     load,
     // Every volume is in: later progress events (another viewer's) are ignored.
     finish: () => (done = true),

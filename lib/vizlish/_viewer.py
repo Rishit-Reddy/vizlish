@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import streamlit as st
 from streamlit import config
 from streamlit.errors import StreamlitAPIException
-from vizlish import _nrrd
+from vizlish import _nrrd, _slabs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -26,6 +26,8 @@ Orientation = Literal["axial", "coronal", "sagittal", "three-up"]
 # The orientation buttons the viewer can offer, in their default order.
 ORIENTATIONS: tuple[Orientation, ...] = ("axial", "coronal", "sagittal", "three-up")
 _OVERLAY_TYPES = ("segmentation", "heatmap")
+Loading = Literal["follow", "whole"]
+_LOADINGS: tuple[Loading, ...] = ("follow", "whole")
 
 
 @functools.cache
@@ -66,6 +68,26 @@ def _url(source: str | os.PathLike[str]) -> str:
         ) from exc
     base = str(config.get_option("server.baseUrlPath")).strip("/")
     return "/" + "/".join(part for part in (base, ROUTE_PREFIX, served) if part)
+
+
+def _volume_url(
+    source: str | os.PathLike[str], streams: dict[str, dict[str, Any]] | None
+) -> str:
+    """``_url`` for a volume; a large local NIfTI also gets slabs in ``streams``.
+
+    ``streams`` maps the volume's URL to its slab file's URL and index, so the
+    browser can fetch the volume a few slices at a time (see ``_slabs``). With
+    ``streams=None`` every volume loads whole.
+    """
+    url = _url(source)
+    text = os.fspath(source)
+    if streams is not None and not text.startswith(("http://", "https://")):
+        if _nrrd.is_nrrd(text):
+            text = os.fspath(_nrrd.as_nifti(text))
+        found = _slabs.slabs(text)
+        if found is not None:
+            streams[url] = {"url": _url(found.pop("path")), **found}
+    return url
 
 
 def _label(value: int | str, labels: dict[int, str]) -> int:
@@ -400,6 +422,7 @@ def viewer(
     click_details: dict[int, dict[str, Any]] | None = None,
     click_selects: bool = True,
     highlight: bool = False,
+    loading: Loading = "follow",
     on_click: Callable[[], None] | None = None,
     key: str | None = None,
     height: int = 620,
@@ -563,6 +586,12 @@ def viewer(
         Whether hovering a label draws it bright and dims the others, while
         nothing is selected. Needs a label overlay, not a heatmap.
         This is ``False`` by default.
+    loading : {"follow", "whole"}
+        How large local NIfTI volumes (8 MB or more) load. ``"follow"`` (default)
+        streams them a few slices at a time, nearest to the slice on screen
+        first, following the axial view as the user scrolls, so the first slice
+        shows quickly however big the scan is. ``"whole"`` downloads each file
+        in one piece and shows it once it has fully arrived.
     on_click : callable or None
         Called when the user clicks a voxel, before the script reruns. Read the
         click from ``st.session_state[key].click``, which is ``{"ijk": [i, j, k],
@@ -612,6 +641,11 @@ def viewer(
         raise StreamlitAPIException(
             f"vz.viewer: {problem}", error_id="viewer-orientations-invalid"
         )
+    if loading not in _LOADINGS:
+        raise StreamlitAPIException(
+            f"vz.viewer loading must be one of {_LOADINGS}, got {loading!r}.",
+            error_id="viewer-bad-loading",
+        )
     if overlay_type is not None and overlay_type not in _OVERLAY_TYPES:
         raise StreamlitAPIException(
             f"vz.viewer overlay_type must be one of {_OVERLAY_TYPES}, "
@@ -649,6 +683,8 @@ def viewer(
             "regions under a heatmap.",
             error_id="viewer-click-details-without-labels",
         )
+    # Volume URL -> its slabs; None when every volume loads whole.
+    streams: dict[str, dict[str, Any]] | None = {} if loading == "follow" else None
     also = []
     for entry in hover_also:
         title, path, also_names, *more = entry
@@ -668,7 +704,7 @@ def viewer(
         also.append(
             {
                 "title": title,
-                "url": _url(path),
+                "url": _volume_url(path, streams),
                 "labels": {str(n): name for n, name in also_names.items()},
                 "hover": hover_buckets(also_details) if also_details else None,
             }
@@ -686,8 +722,8 @@ def viewer(
     return mount(
         key=key,
         data={
-            "base_url": _url(image),
-            "mask_url": _url(overlay) if overlay is not None else None,
+            "base_url": _volume_url(image, streams),
+            "mask_url": _volume_url(overlay, streams) if overlay is not None else None,
             "labels": {str(number): name for number, name in names.items()},
             "label_ids": sorted(label_ids) if label_ids is not None else None,
             "window": list(window) if window else None,
@@ -700,7 +736,9 @@ def viewer(
             "overlay_nodata": overlay_nodata,
             "colormap": _colormap(colormap) if colormap is not None else None,
             "overlay_label": overlay_label,
-            "regions_url": _url(regions) if regions is not None else None,
+            "regions_url": _volume_url(regions, streams)
+            if regions is not None
+            else None,
             "selected": sent,
             "groups": _groups(groups, names),
             "orientations": list(orientations),
@@ -711,6 +749,7 @@ def viewer(
             "click_selects": click_selects,
             "highlight": highlight,
             "also": also,
+            "streams": streams or {},
         },
         height=height,
         default={"selected": chosen[-1] if chosen else None, "selection": chosen},

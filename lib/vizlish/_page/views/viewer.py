@@ -73,6 +73,7 @@ class Model:
         None  # the orientation shown first; the first of `orientations` when left out
     )
     height: int = 620  # the viewer's height in pixels
+    loading: _viewer.Loading = "follow"  # `follow`: large scans stream from the slice on screen; `whole`: in one piece
     contents: tuple[Block, ...] = ()  # what to show for the selected label, in order
     hover_contents: tuple[
         Block, ...
@@ -481,6 +482,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
             click_details=click_details,
             click_selects=click_mode != "none",
             highlight=view.highlight,
+            loading=view.loading,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,
@@ -502,6 +504,7 @@ def render(view: Model, ctx: Context, name: str) -> None:
             click_details=click_details,
             click_selects=click_mode != "none",
             highlight=view.highlight,
+            loading=view.loading,
             orientations=view.orientations,
             start=view.start,
             on_click=on_click,
