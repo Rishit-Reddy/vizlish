@@ -138,6 +138,15 @@ asks `layers.shown(view, name)` which layer that is. Picking another layer clear
 selection, since each mask numbers its labels its own way. `map:` takes a list too
 (`build` picks text or list by the value's shape), with a "Map" switch.
 
+A layer can also be a result map: `- {map: or_map, colormap: or_scale, labels: organs}`.
+It is one more choice on the "Layer" switch, named by the map's `title:`
+(`layers.name`: the map, else the labels, also keys the switch and the dropdowns). Its
+`labels` are the map's regions, so the same layer keys work on it: `render` draws the
+shown map layer through the heatmap branch with `regions=` its labels, exactly as a viewer
+with `map:` and `labels:`. A map layer without `labels` shows values only. `highlight` is
+for masks, so the heatmap branch passes `highlight=False`. A viewer's own `map:` next to
+map layers is an error (`with a map in layers, give each map its own layer`).
+
 `hover_also: [source, ...]` (a layer key) sends other labels sources to
 `vz.viewer(hover_also=[(title, path, names)])`. The browser loads them without drawing
 them (`alsoVolumeId` in `viewer/src/viewer.ts`), reads each at the pointer with
@@ -147,6 +156,13 @@ untitled popup. An entry is `HoverAlso` (`_page/layers.py`; a bare name is its
 `labels`): its `contents` become per-label details for that mask, served in buckets like
 `details` and fetched on first hover (`alsoParts` in `viewer.ts`, redrawn through
 `rehover` when they arrive).
+
+A `hover_also` entry with `map:` (`HoverAlso.map`) goes to `vz.viewer(hover_maps=[(title,
+path, nodata)])` instead: `also_maps` in the browser. Those maps load on the first pointer
+move over a loaded scan (`loadAlsoMaps` in `viewer.ts`, with a loader that shows no
+progress), are read with `views.probe` like the `also` masks, and add a row per map
+(`mapRow` in `heatmap.ts`: "loading…" until it arrives, nothing where it has no data).
+A map has no labels, so its entry takes no `contents`.
 
 Changing the overlay file remounts the viewer, so the scan loads again: loading only the
 new layer in place (`viewer/src/`) is open work.

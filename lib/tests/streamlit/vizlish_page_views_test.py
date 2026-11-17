@@ -830,6 +830,278 @@ def test_a_panel_shows_the_shown_layers_contents(
     assert list(app.dataframe[0].value["Value"]) == ["3%"]
 
 
+_MAP_LAYER = """\
+      - map: or_map
+        colormap: or_scale
+        labels: organs
+        dropdown: true
+        dropdown_label: Organ
+        hover: contents
+        contents:
+          - {type: rows, source: mvmr, columns: [MR]}
+"""
+
+
+def _with_map_layer(study: Path, map_layer: str = _MAP_LAYER) -> None:
+    """The three layers of `_with_layers`, then a map layer with the organs as regions."""
+    _with_layers(study, _LAYERS + map_layer)
+    root = study.parent
+    (root / "Volumes" / "or.nii.gz").write_bytes(b"nifti")
+    (root / "Data" / "or.txt").write_text(
+        "value,r,g,b\n0.9,0,0,140\n1,255,255,255\n1.1,115,0,0\n", encoding="utf-8"
+    )
+    text = study.read_text(encoding="utf-8").replace(
+        "  links:",
+        "  or_map: {kind: map, path: Volumes/or.nii.gz, label: Odds ratio,"
+        " title: Odds ratio}\n"
+        "  or_scale: {kind: colormap, path: Data/or.txt}\n"
+        "  links:",
+    )
+    study.write_text(text, encoding="utf-8")
+
+
+def test_a_map_layer_is_on_the_switch_named_by_its_title(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A map in `layers` is one more choice on the "Layer" switch; masks come first."""
+    _with_map_layer(study)
+    app = _run(study)
+    assert not app.exception
+    assert app.radio[0].options == ["organs", "Tissues", "sides", "Odds ratio"]
+    assert calls[-1].get("overlay_type") is None  # the first layer is a mask
+
+
+def test_a_map_layer_draws_its_map_with_its_regions(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Switching to the map layer draws the heatmap, its colour map and its regions."""
+    _with_map_layer(study)
+    app = _run(study)
+    app.radio[0].set_value("or_map").run()
+    assert not app.exception
+    root = study.parent.resolve()
+    call = calls[-1]
+    assert call["overlay"] == root / "Volumes" / "or.nii.gz"
+    assert call["overlay_type"] == "heatmap"
+    assert call["colormap"] == root / "Data" / "or.txt"
+    assert call["overlay_label"] == "Odds ratio"
+    assert call["regions"] == root / "Volumes" / "mask.nii.gz"
+    assert call["labels"] == {1: "Liver", 2: "Spleen"}
+    assert _shown(call)[1] == {"name": "Liver", "rows": [["MR", "0.5"]]}
+
+
+def test_a_map_layer_has_its_own_dropdown_and_contents(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """Picking a region on the map layer selects it and shows that layer's contents."""
+    _with_map_layer(study)
+    app = _run(study)
+    app.radio[0].set_value("or_map").run()
+    assert [s.label for s in app.selectbox] == ["Organ"]
+    app.selectbox[0].select("Liver").run()
+    assert not app.exception
+    assert calls[-1]["selected"] == 1
+    assert [s.value for s in app.subheader] == ["Liver"]
+    assert list(app.dataframe[0].value["Value"]) == ["0.5"]  # MR only, not p
+
+
+def test_switching_to_a_map_layer_clears_the_selection(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A label picked on a mask layer is not carried over to the map layer."""
+    _with_map_layer(study)
+    app = _run(study)
+    app.selectbox[0].select("Liver").run()
+    app.radio[0].set_value("or_map").run()
+    assert app.session_state["vz_selected_scan"] is None
+    assert calls[-1]["selected"] is None
+
+
+def test_a_map_layer_without_labels_is_drawn_without_regions(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A bare map layer shows values on hover, with nothing to pick."""
+    _with_map_layer(study, "      - map: or_map\n")
+    app = _run(study)
+    app.radio[0].set_value("or_map").run()
+    assert not app.exception
+    assert calls[-1]["overlay_type"] == "heatmap"
+    assert calls[-1]["colormap"] is None
+    assert calls[-1]["regions"] is None
+    assert calls[-1]["labels"] is None
+    assert not app.selectbox
+
+
+def test_highlight_lights_masks_but_not_a_map_layer(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """`highlight` on a viewer with a map layer applies to its mask layers only."""
+    _with_map_layer(study)
+    study.write_text(
+        study.read_text(encoding="utf-8").replace(
+            "    layers:\n", "    highlight: true\n    layers:\n"
+        ),
+        encoding="utf-8",
+    )
+    app = _run(study)
+    assert calls[-1]["highlight"] is True
+    app.radio[0].set_value("or_map").run()
+    assert not app.exception
+    assert calls[-1]["highlight"] is False
+
+
+def test_a_panel_follows_a_map_layer(study: Path, calls: list[dict[str, Any]]) -> None:
+    """A panel of the viewer shows the map layer's contents for the picked region."""
+    _with_map_layer(study)
+    study.write_text(
+        study.read_text(encoding="utf-8") + "  details: {type: panel, of: scan}\n",
+        encoding="utf-8",
+    )
+    app = _run(study)
+    app.radio[0].set_value("or_map").run()
+    app.selectbox[0].select("Liver").run()
+    assert not app.exception
+    assert [s.value for s in app.subheader] == ["Liver"]
+
+
+@pytest.mark.parametrize(
+    ("map_layer", "problem"),
+    [
+        (
+            "      - dropdown: true\n",
+            "views.scan.layers[3]: give `labels` (a mask) or `map` (a result map)",
+        ),
+        (
+            "      - map: mvmr\n",
+            "views.scan.layers[3].map: 'mvmr' is not a map source",
+        ),
+        (
+            "      - map: or_map\n        colormap: mvmr\n",
+            "views.scan.layers[3].colormap: 'mvmr' is not a colormap source",
+        ),
+        (
+            "      - labels: tissues\n        colormap: or_scale\n",
+            "views.scan.layers[3].colormap: only used with `map`; add one or delete this",
+        ),
+        (
+            "      - map: or_map\n      - map: or_map\n",
+            "views.scan.layers[4].map: 'or_map' is already a layer",
+        ),
+        (
+            "      - map: or_map\n        dropdown: true\n",
+            "views.scan.layers[3]: dropdown and contents need `labels` with a `names` table",
+        ),
+    ],
+)
+def test_map_layer_mistakes_are_named(
+    study: Path, map_layer: str, problem: str
+) -> None:
+    """Each mistake in a map layer says where it is and what to fix."""
+    _with_map_layer(study, map_layer)
+    assert problem in _problems(study)
+
+
+def test_a_viewer_map_and_a_map_layer_are_refused_together(study: Path) -> None:
+    """With maps in `layers`, the viewer's own `map` would be ambiguous."""
+    _with_map_layer(study)
+    study.write_text(
+        study.read_text(encoding="utf-8").replace(
+            "    layers:\n", "    map: or_map\n    layers:\n"
+        ),
+        encoding="utf-8",
+    )
+    assert (
+        "views.scan.map: with a map in `layers`, give each map its own layer"
+        in _problems(study)
+    )
+
+
+def _with_second_map(study: Path, map_layer: str) -> None:
+    """`_with_map_layer`, plus a fat-fraction map with no data at -1."""
+    _with_map_layer(study, map_layer)
+    (study.parent / "Volumes" / "ff.nii.gz").write_bytes(b"nifti")
+    text = study.read_text(encoding="utf-8").replace(
+        "  or_scale:",
+        "  ff_map: {kind: map, path: Volumes/ff.nii.gz, nodata: -1, title: Fat fraction OR}\n"
+        "  or_scale:",
+    )
+    study.write_text(text, encoding="utf-8")
+
+
+def test_hover_also_shows_another_maps_value_on_a_map_layer(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """`- map:` in a map layer's `hover_also` sends that map as (title, file, nodata)."""
+    _with_second_map(
+        study, _MAP_LAYER + "        hover_also:\n          - map: ff_map\n"
+    )
+    app = _run(study)
+    assert calls[-1]["hover_maps"] == []  # the first layer has none
+    app.radio[0].set_value("or_map").run()
+    assert not app.exception
+    root = study.parent.resolve()
+    assert calls[-1]["hover_maps"] == [
+        ("Fat fraction OR", root / "Volumes" / "ff.nii.gz", -1.0)
+    ]
+    assert calls[-1]["hover_also"] == []
+
+
+def test_hover_also_mixes_masks_and_maps_on_a_mask_layer(
+    study: Path, calls: list[dict[str, Any]]
+) -> None:
+    """A mask layer can name another mask and show a map's value in one list."""
+    _with_second_map(study, _MAP_LAYER)
+    text = study.read_text(encoding="utf-8").replace(
+        "        dropdown_label: Tissue\n",
+        "        dropdown_label: Tissue\n"
+        "        hover_also:\n          - organs\n          - map: ff_map\n",
+    )
+    study.write_text(text, encoding="utf-8")
+    app = _run(study)
+    app.radio[0].set_value("tissues").run()
+    assert not app.exception
+    assert [entry[0] for entry in calls[-1]["hover_also"]] == ["organs"]
+    assert [entry[0] for entry in calls[-1]["hover_maps"]] == ["Fat fraction OR"]
+
+
+@pytest.mark.parametrize(
+    ("also", "problem"),
+    [
+        (
+            "          - map: or_map\n",
+            "views.scan.layers[3].hover_also[0].map: 'or_map' is already drawn by this viewer",
+        ),
+        (
+            "          - map: mvmr\n",
+            "views.scan.layers[3].hover_also[0].map: 'mvmr' is not a map source",
+        ),
+        (
+            "          - ff_map\n",
+            "views.scan.layers[3].hover_also[0]: 'ff_map' is a map source; write `- map: ff_map`",
+        ),
+        (
+            "          - map: ff_map\n          - map: ff_map\n",
+            "views.scan.layers[3].hover_also[1]: 'ff_map' is already in the list",
+        ),
+        (
+            "          - {map: ff_map, labels: tissues}\n",
+            "views.scan.layers[3].hover_also[0]: give either `labels` or `map`, not both",
+        ),
+        (
+            "          - map: ff_map\n            contents:\n"
+            "              - {type: rows, source: mvmr, columns: [MR]}\n",
+            "views.scan.layers[3].hover_also[0].contents: a map has no labels to show rows for",
+        ),
+    ],
+)
+def test_hover_also_map_mistakes_are_named(
+    study: Path, also: str, problem: str
+) -> None:
+    """Each mistake with a map in `hover_also` says where it is and what to fix."""
+    _with_second_map(study, _MAP_LAYER + "        hover_also:\n" + also)
+    assert problem in _problems(study)
+
+
 def test_hover_also_names_another_mask_at_the_pointer(
     study: Path, calls: list[dict[str, Any]]
 ) -> None:
@@ -1150,7 +1422,9 @@ def test_highlight_needs_labels(study: Path) -> None:
         _STUDY.split("    labels: organs\n", 1)[0] + "    highlight: true\n",
         encoding="utf-8",
     )
-    assert "views.scan.highlight: needs `labels` or `layers`" in _problems(study)
+    assert "views.scan.highlight: needs `labels` or a mask in `layers`" in _problems(
+        study
+    )
 
 
 def test_highlight_is_refused_with_a_map(map_study: Path) -> None:

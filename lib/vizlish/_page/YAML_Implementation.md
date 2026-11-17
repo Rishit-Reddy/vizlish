@@ -148,7 +148,22 @@ Without `layout:` the views are stacked top to bottom in the order written. With
                contents:            # rows for that organ, keyed by the organ mask's ids
                  - {type: rows, source: mvmr, columns: [MR]}
          - labels: regions          # drawn and named "Label N" on hover
+         - map: t2d                 # a result map as one more layer, named by its title
+           colormap: t2d_colours
+           labels: organs           # its regions: same dropdown, hover, click and contents
+           dropdown: true
+           dropdown_label: Organ
+           contents:
+             - {type: rows, source: mvmr, columns: [MR, p]}
    ```
+
+   A map layer works like a viewer with `map:` and `labels:`: hover shows the region and
+   the value, and the layer keys (dropdown, hover, click, contents, `hover_also`) act on
+   its regions. Without `labels` it shows only the value. `highlight` dims masks, not
+   maps. Put each map in its own layer rather than also giving the viewer a `map:`.
+   `hover_also` takes maps too: `- map: or_fat` adds that map's value at the pointer
+   ("Fat fraction OR 1.07") to the popup. The map is never drawn and is loaded the first
+   time the pointer moves over the scan, so it costs nothing on a page nobody hovers.
 
 7. **Facets split the results.** One study often has the same files per sex, model
    or measure. `facets:` names the splits, and `{name}` in a source path, or in a
@@ -251,7 +266,7 @@ Each item has a GitHub issue; details in [EXTENDING.md](EXTENDING.md).
 | Facets (#33) | `facets:` with `{sex}`, `{model}` in paths, pickers, one facet drawn side by side (`examples/facets/`) |
 | Supervoxels (#35) | `res` facet over 100 / 1,000 / 20,000 label maps, `values` block (every map's beta/p in a table), label ids from Python (`examples/supervoxels/`) |
 | C. Hover and click modes (#30) | `hover: none \| name \| contents`, `click: popup \| panel \| none`, `highlight: true` |
-| Layer switch (#32) | `layers:` with its own dropdown, hover and contents per mask, and `map:` as a list; switches named by `title:` |
+| Layer switch (#32) | `layers:` with its own dropdown, hover and contents per mask or result map (`- map: ...`), and `map:` as a list; switches named by `title:` |
 
 **Next**, each independent of the others:
 

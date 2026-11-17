@@ -165,6 +165,21 @@ export function formatValue(value: number): string {
 }
 
 /**
+ * The popup row for another map's value at the pointer ("Fat fraction OR", "1.04"):
+ * "loading…" until the map has arrived, nothing outside it or where it has no data.
+ */
+export function mapRow(
+  title: string,
+  raw: number | undefined,
+  nodata: number,
+  loaded: boolean,
+): [string, string] | undefined {
+  if (!loaded) return [title, "loading…"]
+  if (raw === undefined || isNoData(raw, nodata)) return undefined
+  return [title, formatValue(raw)]
+}
+
+/**
  * What a value means, for the popup and the readout: `label` when given, else the
  * colour map file's name (and units), else "Overlay value".
  */

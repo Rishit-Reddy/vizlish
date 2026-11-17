@@ -65,7 +65,7 @@ def draw(ctx: Context, viewer_name: str, empty: str, per_row: int = 1) -> None:
     """
     label = ctx.selected(viewer_name)
     layer = layers.shown(ctx.views[viewer_name], viewer_name, ctx.copy)
-    if layer is None or not layer.contents:
+    if layer is None or not layer.contents or not layer.labels:
         return  # the shown layer has nothing to show here
     names = ctx.labels(layer.labels)[1]
     if label is None or label not in names:

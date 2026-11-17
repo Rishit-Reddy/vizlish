@@ -675,6 +675,33 @@ def test_viewer_rejects_malformed_hover_also(volume: Path) -> None:
         vz.viewer(volume, hover_also=[(1, volume, {})], key="v")  # type: ignore[list-item]
 
 
+def test_viewer_sends_hover_maps_with_their_no_data_value(
+    mounted: dict[str, Any], volume: Path
+) -> None:
+    """Each extra map reaches the browser as a title, a file URL and its no-data value."""
+    vz.viewer(volume, hover_maps=[("Fat fraction OR", volume, 0)], key="v")
+    data = mounted["data"]
+    assert data["also_maps"] == [
+        {"title": "Fat fraction OR", "url": data["base_url"], "nodata": 0.0}
+    ]
+    vz.viewer(volume, key="w")
+    assert mounted["data"]["also_maps"] == []
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param((1, "x.nii", 0), id="title-not-text"),
+        pytest.param(("OR", "x.nii"), id="no-nodata"),
+        pytest.param(("OR", "x.nii", True), id="nodata-a-bool"),
+    ],
+)
+def test_viewer_rejects_malformed_hover_maps(volume: Path, entry: Any) -> None:
+    """A hover_maps entry needs a text title, a path and a number for no data."""
+    with pytest.raises(StreamlitAPIException, match="hover_maps takes"):
+        vz.viewer(volume, hover_maps=[entry], key="v")
+
+
 def test_viewer_serves_hover_also_details_in_buckets(
     mounted: dict[str, Any], volume: Path
 ) -> None:

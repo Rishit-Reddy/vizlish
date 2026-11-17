@@ -7,6 +7,7 @@ import {
   dataRange,
   formatValue,
   isNoData,
+  mapRow,
   opacityPoints,
   opacityUnitDistance,
   regionValueHover,
@@ -160,6 +161,22 @@ describe("formatValue", () => {
     expect(formatValue(0)).toBe("0")
     expect(formatValue(0.00012)).toBe("1.20e-4")
     expect(formatValue(250000)).toBe("2.50e+5")
+  })
+})
+
+describe("mapRow", () => {
+  it("shows another map's value under its title", () => {
+    expect(mapRow("Fat fraction OR", 1.0412, 0, true)).toEqual(["Fat fraction OR", "1.041"])
+  })
+
+  it("says loading until the map has arrived", () => {
+    expect(mapRow("Fat fraction OR", undefined, 0, false)).toEqual(["Fat fraction OR", "loading…"])
+  })
+
+  it("leaves the row out outside the map and where it has no data", () => {
+    expect(mapRow("Fat fraction OR", undefined, 0, true)).toBeUndefined()
+    expect(mapRow("Fat fraction OR", 0, 0, true)).toBeUndefined()
+    expect(mapRow("Fat fraction OR", -9999, -9999, true)).toBeUndefined()
   })
 })
 

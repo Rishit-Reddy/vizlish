@@ -20,7 +20,7 @@ import {
   type Passed,
 } from "./helpers"
 import { createLoader, createToolGroup, initOnce } from "./cornerstone"
-import { createHeatmap, formatValue, type HeatmapOptions } from "./heatmap"
+import { createHeatmap, formatValue, mapRow, type HeatmapOptions } from "./heatmap"
 import { createLabels, fetchHoverBucket, hoverCache } from "./labels"
 import { bindPointer } from "./pointer"
 import { addSlabs, focusAt } from "./slabs"
@@ -75,6 +75,8 @@ export default function (component: Component) {
   const regionVolumeId = `cornerstoneStreamingImageVolume:${id}-regions`
   // More label volumes, only named on hover (`also`): loaded, never drawn.
   const alsoVolumeId = (i: number) => `cornerstoneStreamingImageVolume:${id}-also${i}`
+  // More result maps, only read on hover (`also_maps`): loaded on first hover, never drawn.
+  const alsoMapVolumeId = (i: number) => `cornerstoneStreamingImageVolume:${id}-alsomap${i}`
 
   const root = document.createElement("div")
   root.style.cssText = "font:13px system-ui,sans-serif"
@@ -151,6 +153,37 @@ export default function (component: Component) {
     })
 
   const alsoText = (hits: AlsoHit[]) => hits.map((h) => ` | ${h.title} ${h.name}`).join("")
+
+  // The `also_maps` load the first time the pointer moves over a loaded scan, so a
+  // page nobody hovers never downloads them. They report no progress: their rows say
+  // "loading…" until each arrives, and the popup is redrawn then (`rehover`).
+  const mapsLoader = createLoader(() => {}, () => disposed, ac.signal)
+  const mapsLoaded = (data.also_maps ?? []).map(() => false)
+  let mapsRequested = false
+  const loadAlsoMaps = () => {
+    if (mapsRequested || !ready) return
+    mapsRequested = true
+    ;(data.also_maps ?? []).forEach((also, i) => {
+      mapsLoader
+        .load(also.title, also.url, alsoMapVolumeId(i))
+        .catch((err: unknown) => {
+          if (!disposed) console.error(`The ${also.title} map could not be loaded:`, err)
+        })
+        .finally(() => {
+          if (disposed) return
+          mapsLoaded[i] = true // a map that failed has no value anywhere: no row
+          rehover?.()
+        })
+    })
+  }
+  // Each extra map's row at a point ("Fat fraction OR", "1.04"), in the order given.
+  const mapRows = (idx: number, p: Types.Point2): [string, string][] =>
+    (data.also_maps ?? []).flatMap((also, i) => {
+      const hit = mapsLoaded[i] ? views.probe(idx, alsoMapVolumeId(i), p) : undefined
+      const row = mapRow(also.title, hit?.value, also.nodata, mapsLoaded[i])
+      return row ? [row] : []
+    })
+  const mapsText = (rows: [string, string][]) => rows.map(([title, value]) => ` | ${title} ${value}`).join("")
 
   // What the hits add to a popup: a row per mask ("Organs: Liver"), then that label's
   // own rows and blocks once its details arrive (fetched on first hover).
@@ -288,7 +321,14 @@ export default function (component: Component) {
     shown = true
 
     // Scrolling the axial view moves where the streamed volumes load next.
-    const streamed = [data.base_url, data.mask_url, data.regions_url, ...(data.also ?? []).map((a) => a.url)]
+    // The `also_maps` load on first hover; once they stream, they start at this slice too.
+    const streamed = [
+      data.base_url,
+      data.mask_url,
+      data.regions_url,
+      ...(data.also ?? []).map((a) => a.url),
+      ...(data.also_maps ?? []).map((m) => m.url),
+    ]
     const axial = VIEWS.findIndex((v) => v.key === "ax")
     const followScroll = () => {
       const focal = views.viewport(axial)?.getCamera().focalPoint
@@ -385,7 +425,11 @@ export default function (component: Component) {
       el,
       {
         move: (e) => {
+          loadAlsoMaps()
           const d = describe(idx, e)
+          const point = views.canvasPoint(idx, e)
+          // Read again on each redraw: a map that arrives meanwhile replaces "loading…".
+          const maps = () => (d ? mapRows(idx, point) : [])
           if (isHeatmap) {
             const value = d?.heat
             const region = d?.label ? labelName(d.label) : undefined
@@ -393,6 +437,7 @@ export default function (component: Component) {
               ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
                 (region === undefined ? "" : ` | ${region} (${d.label})`) +
                 (value === undefined ? "" : ` | ${heatmap.label()} ${formatValue(value)}`) +
+                mapsText(maps()) +
                 alsoText(d.also)
               : "outside volume"
             // The popup titles only named regions; elsewhere it shows just the value.
@@ -402,7 +447,8 @@ export default function (component: Component) {
               const base = heatmap.regionHover(named, value)
               const found = named && d?.label ? lookupHover(cur.hover, d.label) : { state: "none" as const }
               const extra = alsoParts(d?.also ?? [])
-              popup.showHover(e, popupOn() ? withRows(withDetails(base, found), extra.rows, extra.blocks) : undefined)
+              const rows = [...maps(), ...extra.rows]
+              popup.showHover(e, popupOn() ? withRows(withDetails(base, found), rows, extra.blocks) : undefined)
             }
             rehover = drawMap
             drawMap()
@@ -416,13 +462,14 @@ export default function (component: Component) {
           info.textContent = d
             ? `ijk ${d.ijk.join(", ")} | value ${d.value}` +
               (label === undefined ? "" : ` | ${labelName(label)} (${label})`) +
+              mapsText(maps()) +
               alsoText(d.also)
             : "outside volume"
-          // Rebuilt when an `also` mask's details arrive, like a map's popup.
+          // Rebuilt when an `also` mask's details or an `also_maps` map arrive.
           const drawLabels = () => {
             if (!popupOn()) return popup.hide()
             const extra = alsoParts(d?.also ?? [])
-            popup.show(e, label, extra.rows, extra.blocks)
+            popup.show(e, label, [...maps(), ...extra.rows], extra.blocks)
           }
           rehover = drawLabels
           drawLabels()
@@ -468,6 +515,7 @@ export default function (component: Component) {
     if (holder[LIVE]?.dispose === dispose) delete holder[LIVE]
     ac.abort()
     loader.dispose()
+    mapsLoader.dispose()
     labels.remove()
     destroy()
     root.remove()
@@ -476,7 +524,8 @@ export default function (component: Component) {
     ToolGroupManager.destroyToolGroup(toolGroupId)
     engine?.destroy()
     const alsoIds = (data.also ?? []).map((_, i) => alsoVolumeId(i))
-    for (const v of [baseVolumeId, maskVolumeId, regionVolumeId, ...alsoIds]) {
+    const alsoMapIds = (data.also_maps ?? []).map((_, i) => alsoMapVolumeId(i))
+    for (const v of [baseVolumeId, maskVolumeId, regionVolumeId, ...alsoIds, ...alsoMapIds]) {
       if (cache.getVolume(v)) cache.removeVolumeLoadObject(v)
     }
   }
@@ -489,6 +538,7 @@ export default function (component: Component) {
       next.regions_url === data.regions_url &&
       // A different set of `also` volumes needs loading, so it remounts.
       JSON.stringify(next.also ?? []) === JSON.stringify(data.also ?? []) &&
+      JSON.stringify(next.also_maps ?? []) === JSON.stringify(data.also_maps ?? []) &&
       // The colour map, window, centre and legend restyle in place (see `update`).
       next.overlay_type === data.overlay_type &&
       next.overlay_opacity_curve === data.overlay_opacity_curve &&
