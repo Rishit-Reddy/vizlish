@@ -382,14 +382,23 @@ def hover_buckets(
         name = hashlib.sha256(text.encode()).hexdigest()[:32]
         path = folder / f"{name}.json"
         if not path.is_file():
-            # Write a temporary file of its own, then rename it: sessions share the
-            # process, so two may write the same bucket at once, and neither may
-            # read a partial file.
+            # Write a temporary file of its own, then link it into place: sessions
+            # share the process, so two may write the same bucket at once, and
+            # neither may read a partial file. The first link wins and the file is
+            # never replaced, so its modification time, and with it the URL, stays
+            # the same for every session.
             with tempfile.NamedTemporaryFile(
                 "w", dir=folder, suffix=".partial", delete=False, encoding="utf-8"
             ) as partial:
                 partial.write(text)
-            Path(partial.name).replace(path)
+            written = Path(partial.name)
+            try:
+                os.link(written, path)
+            except FileExistsError:
+                pass
+            except OSError:  # pragma: no cover - a file system without hard links
+                written.replace(path)
+            written.unlink(missing_ok=True)
         urls[str(bucket)] = _url(path)
     return {"bucket_size": _BUCKET_SIZE, "urls": urls}
 
