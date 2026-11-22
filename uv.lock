@@ -5004,7 +5004,7 @@ wheels = [
 
 [[package]]
 name = "vizlish"
-version = "0.1.0"
+version = "0.1.0b1"
 source = { editable = "lib" }
 dependencies = [
     { name = "altair", marker = "python_full_version < '3.15' and sys_platform != 'emscripten'" },

@@ -23,8 +23,41 @@ through.
 
 ## Status
 
-Early. A clean fork of the core engine, ready for custom components. Rebranding is partial by design: the user-visible surface says
-Vizlish, internal package names still say `streamlit`.
+Beta. A study page is described by one `study.yaml` file next to its data: scans
+with organ labels, hover and click details, tables, forest and line plots, result
+maps and facets such as male and female side by side. Rebranding is partial by
+design: the user-visible surface says Vizlish, internal package names still say
+`streamlit`.
+
+## Install
+
+To build study pages, install the wheel from the latest GitHub release into a conda
+environment of its own (you need access to this repository and the `gh` CLI):
+
+```
+conda create -n vizlish python=3.12
+conda activate vizlish
+gh release download --repo Rishit-Reddy/vizlish --pattern "*.whl"
+pip install vizlish-*.whl
+```
+
+Keep it in its own environment: it includes its own copy of Streamlit. To work on
+Vizlish itself, build it from a clone instead (see Build below).
+
+## Documentation
+
+With the environment active, open the docs in your browser:
+
+```
+vizlish docs
+```
+
+They hold an introduction, installation, a tutorial for your first study page,
+guides for each part of `study.yaml`, a reference of every key and a live example.
+Working study pages are in [examples/](examples/README.md).
+
+To let an AI coding assistant write study pages with you, run `vizlish skills`
+in your project. The skill it installs reads file names only, never your data.
 
 ## Layout
 
@@ -50,6 +83,7 @@ protoc >= 3.20.
 make python-init     # locked Python environment
 make protobuf        # generate Python + TypeScript from proto/
 make frontend        # production build into lib/streamlit/static/
+make viewer          # the scan viewer's JavaScript (needs npm)
 ```
 
 Run an app against the built engine:
@@ -70,25 +104,28 @@ For hot reload while working on the engine itself:
 make debug path/to/app.py
 ```
 
-## Example dashboard
+## A study page
 
-For a runnable organ-level results dashboard, see the
-[organ metrics browser](examples/body_composition/README.md). It uses synthetic
-measurements with linked cohort filters, raw/refined trends, and CSV exports.
-
-## Volume viewer
-
-`vz.viewer` shows a NIfTI volume with a label overlay. Slice, switch views, hover
-for the voxel and its label, and select one label to show it alone.
+A study folder holds the data and a `study.yaml`; its `app.py` is two lines:
 
 ```python
+from pathlib import Path
+
 import vizlish as vz
 
-vz.viewer("ct.nii.gz", overlay="organs.nii.gz", labels={1: "Spleen", 5: "Liver"})
+vz.render(vz.load(Path(__file__).parent / "study.yaml"))
 ```
 
-The viewer's JavaScript is built into the package with `make viewer` (Node and
-npm). Samples and how to run them: [examples/README.md](examples/README.md).
+Try one with made-up data:
+
+```
+uv run python examples/gwas/make_fake_data.py
+uv run vizlish run examples/gwas/app.py --global.developmentMode false
+```
+
+The scan viewer underneath is also a Python function, `vz.viewer`, built into the
+package with `make viewer`. See [examples/README.md](examples/README.md) for every
+example.
 
 ## Building a widget
 
