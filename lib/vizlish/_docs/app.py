@@ -1,17 +1,50 @@
-"""Entry point of ``vizlish docs``: the study.yaml documentation as a multipage app."""
+"""Entry point of ``vizlish docs``: the Vizlish documentation as a multipage app."""
 
 import streamlit as st
 from vizlish._docs import example_page, markdown_pages, reference_page
 
-st.set_page_config(page_title="Vizlish study.yaml", layout="wide")
-st.sidebar.markdown("**Vizlish study.yaml**")
+# Section -> (url path, title) of each written page, in sidebar order. The url path
+# is also the file name in ``pages``, so pages link to each other with ``[text](slug)``.
+WRITTEN = {
+    "Get started": [
+        ("introduction", "What is Vizlish"),
+        ("installation", "Installation"),
+        ("tutorial", "Your first study page"),
+    ],
+    "Concepts": [
+        ("study-folder", "The study folder"),
+        ("study-yaml", "The study.yaml file"),
+    ],
+    "Guides": [
+        ("viewer", "Showing scans"),
+        ("tables-and-plots", "Tables and plots"),
+        ("facets", "Facets"),
+        ("maps", "Result maps"),
+    ],
+}
 
-navigation = st.navigation(
-    [
-        st.Page(markdown_pages.guide, title="Guide", url_path="guide", default=True),
-        st.Page(reference_page.reference_page, title="Reference", url_path="reference"),
-        st.Page(example_page.example_page, title="Example", url_path="example"),
-        st.Page(markdown_pages.extending, title="Extending", url_path="extending"),
+st.set_page_config(page_title="Vizlish docs", layout="wide")
+st.sidebar.markdown("**Vizlish docs**")
+
+sections = {
+    section: [
+        st.Page(
+            markdown_pages.page(slug),
+            title=title,
+            url_path=slug,
+            default=slug == "introduction",
+        )
+        for slug, title in pages
     ]
-)
-navigation.run()
+    for section, pages in WRITTEN.items()
+}
+sections["Reference"] = [
+    st.Page(
+        reference_page.reference_page, title="study.yaml keys", url_path="reference"
+    ),
+    st.Page(example_page.example_page, title="Live example", url_path="example"),
+    st.Page(
+        markdown_pages.extending, title="Extending in Python", url_path="extending"
+    ),
+]
+st.navigation(sections).run()

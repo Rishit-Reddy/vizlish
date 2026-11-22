@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from vizlish._docs import app, example_study, markdown_pages, mistakes
 
@@ -15,14 +17,13 @@ def _run_page(name: str) -> None:
 
     st.set_page_config(page_title="Vizlish study.yaml", layout="wide")
     {
-        "guide": markdown_pages.guide,
         "reference": reference_page.reference_page,
         "example": example_page.example_page,
         "extending": markdown_pages.extending,
     }[name]()
 
 
-@pytest.mark.parametrize("page", ["guide", "reference", "example", "extending"])
+@pytest.mark.parametrize("page", ["reference", "example", "extending"])
 def test_each_page_runs_without_errors(page):
     at = AppTest.from_function(_run_page, args=(page,), default_timeout=60)
     at.run()
@@ -54,6 +55,32 @@ def test_example_study_is_valid(tmp_path):
 
 
 def test_links_to_sibling_markdown_become_text():
-    text = markdown_pages.read_markdown("YAML_Implementation.md")
-    assert "](EXTENDING.md)" not in text
-    assert "the Extending page" in text
+    text = markdown_pages.read_markdown("EXTENDING.md")
+    assert not re.search(r"\]\([A-Za-z_]+\.md\)", text)
+
+
+def _draw_written(slug: str) -> None:
+    from vizlish._docs import markdown_pages
+
+    markdown_pages.page(slug)()
+
+
+_SLUGS = [slug for pages in app.WRITTEN.values() for slug, _ in pages]
+
+
+@pytest.mark.parametrize("slug", _SLUGS)
+def test_each_written_page_exists_and_draws(slug):
+    at = AppTest.from_function(_draw_written, args=(slug,))
+    at.run()
+    assert not at.exception
+    assert at.markdown[0].value.startswith("# ")
+
+
+def test_written_pages_link_only_to_pages_that_exist():
+    known = {*_SLUGS, "reference", "example", "extending"}
+    for slug in _SLUGS:
+        text = (markdown_pages.PAGES / f"{slug}.md").read_text(encoding="utf-8")
+        for target in re.findall(r"\]\(([^)#\s]+)\)", text):
+            if "://" in target or target.startswith(("mailto:", "/")):
+                continue
+            assert target in known, f"{slug}.md links to unknown page {target!r}"
