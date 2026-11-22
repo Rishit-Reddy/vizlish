@@ -828,11 +828,11 @@ autofix:
 package: init frontend viewer
 	# Get rid of the old build and dist folders to make sure that we clean old js and css.
 	rm -rfv lib/build lib/dist
-	# Copy README.md to lib/ for the package build (pyproject.toml expects it there)
-	cp README.md lib/README.md
+	# Copy README.md, LICENSE and NOTICE to lib/ for the package build (pyproject.toml expects them there)
+	cp README.md LICENSE NOTICE lib/
 	cd lib && uv build
-	# Clean up the copied README.md
-	rm -f lib/README.md
+	# Clean up the copied files
+	rm -f lib/README.md lib/LICENSE lib/NOTICE
 
 # Targets that accept positional arguments (e.g., `make debug my-script.py`)
 TARGETS_WITH_ARGS := debug debug-e2e-test run-e2e-test trace-e2e-test
