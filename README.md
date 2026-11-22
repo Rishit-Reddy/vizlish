@@ -31,13 +31,13 @@ design: the user-visible surface says Vizlish, internal package names still say
 
 ## Install
 
-To build study pages, install the wheel from the latest GitHub release into a conda
+To build study pages, install the wheel from a GitHub release into a conda
 environment of its own (you need access to this repository and the `gh` CLI):
 
 ```
 conda create -n vizlish python=3.12
 conda activate vizlish
-gh release download --repo Rishit-Reddy/vizlish --pattern "*.whl"
+gh release download v0.1.0b1 --repo Rishit-Reddy/vizlish --pattern "*.whl"
 pip install vizlish-*.whl
 ```
 

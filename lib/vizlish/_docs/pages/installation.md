@@ -13,10 +13,10 @@ You need conda and the GitHub CLI (`gh`), signed in with an account that can see
    conda activate vizlish
    ```
 
-2. Download the wheel from the latest release and install it:
+2. Download the wheel of release `v0.1.0b1` and install it. For a newer release, use its tag from the Releases page:
 
    ```
-   gh release download --repo Rishit-Reddy/vizlish --pattern "*.whl"
+   gh release download v0.1.0b1 --repo Rishit-Reddy/vizlish --pattern "*.whl"
    pip install vizlish-*.whl
    ```
 
