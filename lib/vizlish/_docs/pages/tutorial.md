@@ -16,7 +16,7 @@ You need a scan, a label volume and two text tables:
 
 Note: An `.nrrd` file must hold its data in the same file.
 
-Note: The Example page of `vizlish docs` writes its data to a temporary folder, so you cannot take those files. To practise on made-up data, run `uv run python examples/gwas/make_fake_data.py` from the repository root. It writes `Volumes/` and `Organwise_Data/` into `examples/gwas/`. Use those file names in place of the ones below.
+Note: The Example page of `vizlish docs` writes its data to a temporary folder, so you cannot take those files. If you have a clone of the repository, you can practise on made-up data: run `uv run python examples/gwas/make_fake_data.py` from its root. It writes `Volumes/` and `Organwise_Data/` into `examples/gwas/`. Use those file names in place of the ones below.
 
 ## Step 1: Make the folder
 
@@ -32,7 +32,7 @@ my_study/                 ← the study folder
 └── results.txt           ← one row of numbers for each label
 ```
 
-From the root of the repository, make the folder:
+With your Vizlish environment active (`conda activate vizlish`), make the folder wherever you keep your work:
 
 ```
 mkdir my_study
@@ -62,11 +62,13 @@ page:
   summary: Pick an organ to see its volume.   # one sentence, 200 characters at most
 ```
 
-Run the page from the repository root:
+Run the page from the folder that holds `my_study/`:
 
 ```
-uv run vizlish run my_study/app.py --global.developmentMode false
+vizlish run my_study/app.py
 ```
+
+Note: In a clone of the Vizlish repository, run `uv run vizlish run my_study/app.py --global.developmentMode false` instead.
 
 Open the local URL that the command prints. You should see the title, the subtitle and the summary at the top of the page.
 

@@ -18,7 +18,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vizlish"
-version = "0.1.0"
+version = "0.1.0b1"
 description = "Interactive data apps for research, built on the Streamlit engine"
 # Note: README.md is in the repo root. The build process copies it to lib/
 # before building. See .github/workflows/release.yml.

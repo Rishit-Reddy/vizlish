@@ -29,19 +29,34 @@ maps and facets such as male and female side by side. Rebranding is partial by
 design: the user-visible surface says Vizlish, internal package names still say
 `streamlit`.
 
-## Documentation
+## Install
 
-After the build below, open the docs in your browser:
+To build study pages, install the wheel from the latest GitHub release into a conda
+environment of its own (you need access to this repository and the `gh` CLI):
 
 ```
-uv run vizlish docs
+conda create -n vizlish python=3.12
+conda activate vizlish
+gh release download --repo Rishit-Reddy/vizlish --pattern "*.whl"
+pip install vizlish-*.whl
+```
+
+Keep it in its own environment: it includes its own copy of Streamlit. To work on
+Vizlish itself, build it from a clone instead (see Build below).
+
+## Documentation
+
+With the environment active, open the docs in your browser:
+
+```
+vizlish docs
 ```
 
 They hold an introduction, installation, a tutorial for your first study page,
 guides for each part of `study.yaml`, a reference of every key and a live example.
 Working study pages are in [examples/](examples/README.md).
 
-To let an AI coding assistant write study pages with you, run `uv run vizlish skills`
+To let an AI coding assistant write study pages with you, run `vizlish skills`
 in your project. The skill it installs reads file names only, never your data.
 
 ## Layout

@@ -63,6 +63,10 @@ lowercase letters, digits and `_`.
 
 ## Workflow
 
+Run commands in the environment Vizlish is installed in (usually a conda environment:
+`conda activate vizlish`). In a clone of the Vizlish repository instead, prefix each
+command with `uv run` and add `--global.developmentMode false` to `vizlish run`.
+
 1. List the study folder's file names. Ask the user for what you cannot see: each
    table's column names, which column is the label id, and the facets the file names
    follow (such as `Male_` and `Female_`). Never guess column names.
@@ -73,7 +77,7 @@ lowercase letters, digits and `_`.
 3. Check the file after every change, and fix every problem it lists:
 
    ```
-   uv run python -c "import vizlish as vz; vz.load('my_study/study.yaml')"
+   python -c "import vizlish as vz; vz.load('my_study/study.yaml')"
    ```
 
    No output (other than a cache warning) means the file is valid. Otherwise it prints
@@ -90,16 +94,16 @@ lowercase letters, digits and `_`.
 4. Run the page and tell the user the address it prints:
 
    ```
-   uv run vizlish run my_study/app.py --global.developmentMode false
+   vizlish run my_study/app.py
    ```
 
 ## Where to look things up
 
 Do not rely on memory for keys: Vizlish changes. Use the copy installed with it.
 
-- Every key, type and default, as JSON Schema: `uv run vizlish docs --schema`
+- Every key, type and default, as JSON Schema: `vizlish docs --schema`
 - The guides, as Markdown files. Print their folder with
-  `uv run python -c "import vizlish._docs as d, pathlib; print(pathlib.Path(d.__file__).parent / 'pages')"`
+  `python -c "import vizlish._docs as d, pathlib; print(pathlib.Path(d.__file__).parent / 'pages')"`
   and read the one you need:
 
 | File | Read it for |

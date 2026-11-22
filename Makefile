@@ -825,7 +825,7 @@ autofix:
 
 .PHONY: package
 # Create Python wheel files in `dist/`.
-package: init frontend
+package: init frontend viewer
 	# Get rid of the old build and dist folders to make sure that we clean old js and css.
 	rm -rfv lib/build lib/dist
 	# Copy README.md to lib/ for the package build (pyproject.toml expects it there)

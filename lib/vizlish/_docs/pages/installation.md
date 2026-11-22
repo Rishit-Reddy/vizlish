@@ -1,8 +1,42 @@
 # Installation
 
-This page shows how to get Vizlish running from a git clone, and how to check that it works.
+Install Vizlish with pip in a conda environment of its own. Build it from a clone only if you work on Vizlish itself.
 
-## Requirements
+## Install with pip
+
+You need conda and the GitHub CLI (`gh`), signed in with an account that can see the Vizlish repository.
+
+1. Make a conda environment for Vizlish and activate it:
+
+   ```
+   conda create -n vizlish python=3.12
+   conda activate vizlish
+   ```
+
+2. Download the wheel from the latest release and install it:
+
+   ```
+   gh release download --repo Rishit-Reddy/vizlish --pattern "*.whl"
+   pip install vizlish-*.whl
+   ```
+
+3. Check that it works. This opens the documentation you are reading:
+
+   ```
+   vizlish docs
+   ```
+
+Note: Keep Vizlish in its own environment. It includes its own copy of Streamlit, so installing it next to Streamlit replaces one with the other.
+
+To update, download the new wheel and run `pip install --upgrade vizlish-*.whl` in the same environment.
+
+From now on, run every `vizlish` command with the environment active. Start a study page with `vizlish run my_study/app.py`.
+
+## Build from a clone
+
+The rest of this page is for people who work on Vizlish itself.
+
+### Requirements
 
 | Tool | Version | Notes |
 |---|---|---|
@@ -11,7 +45,7 @@ This page shows how to get Vizlish running from a git clone, and how to check th
 | Yarn | 4 | Enable it with `corepack enable` |
 | `protoc` | 3.20 or newer | The Protocol Buffers compiler |
 
-## Build from a clone
+### Build steps
 
 Run every command from the root of the repository.
 
@@ -33,7 +67,7 @@ Steps 2 to 5 are done once. Run them again only when something changed:
 - Rebuild with step 5 after you change code under `viewer/`.
 - Run step 2 again if you move or rename the repository folder. The `.venv` folder stores absolute paths.
 
-## Check that it works
+### Check that it works
 
 Run the GWAS example. It needs no data from the team, because its make script creates fake data:
 
@@ -56,7 +90,7 @@ uv run vizlish docs
 
 Note: `vizlish docs` opens this documentation. You do not need `--global.developmentMode` for it. The command sets that option off by itself.
 
-## With the team's CT data (optional)
+### With the team's CT data (optional)
 
 The `t2d_organ` example uses the lab's CT dataset. The dataset is not in the repository, so ask the team for it. Put it in `examples/data/real/`, so that this file exists:
 
@@ -82,10 +116,10 @@ You should see a CT organ viewer with two scans, male and female.
 
 Vizlish ships a skill that teaches an AI coding assistant (Claude Code, Codex and
 others that read `.agents/skills/`) to write and check a `study.yaml`. Install it in
-the project you work in:
+the project you work in, with your Vizlish environment active:
 
 ```
-uv run vizlish skills
+vizlish skills
 ```
 
 This links the skill into `.agents/skills/` and, if Claude Code is installed, into
