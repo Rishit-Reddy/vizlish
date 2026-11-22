@@ -78,6 +78,24 @@ uv run vizlish run examples/t2d_organ/app.py --global.developmentMode false
 
 You should see a CT organ viewer with two scans, male and female.
 
+## Help from an AI assistant
+
+Vizlish ships a skill that teaches an AI coding assistant (Claude Code, Codex and
+others that read `.agents/skills/`) to write and check a `study.yaml`. Install it in
+the project you work in:
+
+```
+uv run vizlish skills
+```
+
+This links the skill into `.agents/skills/` and, if Claude Code is installed, into
+`.claude/skills/`. The links point at your Vizlish install, so the skill stays current
+when you update Vizlish. Add the lines it prints to your `.gitignore`.
+
+The skill tells the assistant to look at file names only. It never opens your scans,
+masks or tables. It asks you for what it cannot see, such as a table's column names,
+and when a file has a problem it tells you what to fix instead of opening it.
+
 ## Next
 
 - [What is Vizlish](introduction): the idea behind a study page.

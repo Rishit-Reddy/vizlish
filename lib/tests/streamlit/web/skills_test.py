@@ -4238,9 +4238,11 @@ class TestMetaSkillPackaging:
         )
         assert ".agents/skills/developing-with-streamlit/SKILL.md" in matched
 
+        assert ".agents/skills/building-vizlish-study-pages/SKILL.md" in matched
         allowed_prefixes = (
             ".agents/meta-skill/developing-with-streamlit/",
             ".agents/skills/developing-with-streamlit/",
+            ".agents/skills/building-vizlish-study-pages/",
         )
         unexpected = [
             path
@@ -4302,8 +4304,10 @@ class TestMetaSkillPackaging:
         assert f"{meta}/SKILL.md" in names
         assert f"{meta}/scripts/discover.py" in names
         assert f"{content}/SKILL.md" in names
+        study_pages = "streamlit/.agents/skills/building-vizlish-study-pages"
+        assert f"{study_pages}/SKILL.md" in names
 
-        allowed_prefixes = (f"{meta}/", f"{content}/")
+        allowed_prefixes = (f"{meta}/", f"{content}/", f"{study_pages}/")
         unexpected = [
             name
             for name in names

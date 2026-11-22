@@ -41,6 +41,9 @@ They hold an introduction, installation, a tutorial for your first study page,
 guides for each part of `study.yaml`, a reference of every key and a live example.
 Working study pages are in [examples/](examples/README.md).
 
+To let an AI coding assistant write study pages with you, run `uv run vizlish skills`
+in your project. The skill it installs reads file names only, never your data.
+
 ## Layout
 
 ```
