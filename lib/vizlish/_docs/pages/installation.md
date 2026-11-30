@@ -4,7 +4,7 @@ Install Vizlish with pip in a conda environment of its own. Build it from a clon
 
 ## Install with pip
 
-You need conda and the GitHub CLI (`gh`), signed in with an account that can see the Vizlish repository.
+You need conda. Nothing else: the repository is public, so no GitHub account is needed.
 
 1. Make a conda environment for Vizlish and activate it:
 
@@ -13,12 +13,13 @@ You need conda and the GitHub CLI (`gh`), signed in with an account that can see
    conda activate vizlish
    ```
 
-2. Download the wheel from the latest release and install it:
+2. Install the wheel from the release:
 
    ```
-   gh release download --repo Rishit-Reddy/vizlish --pattern "*.whl"
-   pip install vizlish-*.whl
+   pip install https://github.com/Rishit-Reddy/vizlish/releases/download/v0.1.0b1/vizlish-0.1.0b1-py3-none-any.whl
    ```
+
+   If you were sent the wheel file instead, install that: `pip install ~/Downloads/vizlish-0.1.0b1-py3-none-any.whl`. Other versions are on the [releases page](https://github.com/Rishit-Reddy/vizlish/releases).
 
 3. Check that it works. This opens the documentation you are reading:
 
@@ -28,7 +29,7 @@ You need conda and the GitHub CLI (`gh`), signed in with an account that can see
 
 Note: Keep Vizlish in its own environment. It includes its own copy of Streamlit, so installing it next to Streamlit replaces one with the other.
 
-To update, download the new wheel and run `pip install --upgrade vizlish-*.whl` in the same environment.
+To update, run `pip install --upgrade` with the new wheel's address or file, in the same environment.
 
 From now on, run every `vizlish` command with the environment active. Start a study page with `vizlish run my_study/app.py`.
 
