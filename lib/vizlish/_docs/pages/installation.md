@@ -8,24 +8,24 @@ You need conda. Nothing else: the repository is public, so no GitHub account is 
 
 1. Make a conda environment for Vizlish and activate it:
 
-   ```
-   conda create -n vizlish python=3.12
-   conda activate vizlish
-   ```
+    ```
+    conda create -n vizlish python=3.12
+    conda activate vizlish
+    ```
 
 2. Install the wheel from the release:
 
-   ```
-   pip install https://github.com/Rishit-Reddy/vizlish/releases/download/v0.1.0b1/vizlish-0.1.0b1-py3-none-any.whl
-   ```
+    ```
+    pip install https://github.com/Rishit-Reddy/vizlish/releases/download/v0.1.0b1/vizlish-0.1.0b1-py3-none-any.whl
+    ```
 
-   If you were sent the wheel file instead, install that: `pip install ~/Downloads/vizlish-0.1.0b1-py3-none-any.whl`. Other versions are on the [releases page](https://github.com/Rishit-Reddy/vizlish/releases).
+    If you were sent the wheel file instead, install that: `pip install ~/Downloads/vizlish-0.1.0b1-py3-none-any.whl`. Other versions are on the [releases page](https://github.com/Rishit-Reddy/vizlish/releases).
 
 3. Check that it works. This opens the documentation you are reading:
 
-   ```
-   vizlish docs
-   ```
+    ```
+    vizlish docs
+    ```
 
 Note: Keep Vizlish in its own environment. It includes its own copy of Streamlit, so installing it next to Streamlit replaces one with the other.
 

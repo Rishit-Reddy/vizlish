@@ -1,0 +1,46 @@
+name: Docs site
+
+# Publishes the `vizlish docs` pages to GitHub Pages as a static site.
+on:
+  push:
+    branches: [main]
+    paths:
+      - lib/vizlish/_docs/**
+      - lib/vizlish/_page/**
+      - scripts/build_docs_site.py
+      - .github/workflows/docs-site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: make python-init
+      # Only the Python protobuf code: the site needs no frontend.
+      - run: uv run protoc --proto_path=proto --python_out=lib proto/streamlit/proto/*.proto
+      - run: uv run python scripts/build_docs_site.py work-tmp/site
+      - run: uvx mkdocs@1.6.1 build --strict -f work-tmp/site/mkdocs.yml
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: work-tmp/site/site
+      - id: deployment
+        uses: actions/deploy-pages@v4
