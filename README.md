@@ -48,7 +48,8 @@ Vizlish itself, build it from a clone instead (see Build below).
 
 ## Documentation
 
-With the environment active, open the docs in your browser:
+Read them online at <https://rishit-reddy.github.io/vizlish/>, or, with the
+environment active, open them in your browser:
 
 ```
 vizlish docs
