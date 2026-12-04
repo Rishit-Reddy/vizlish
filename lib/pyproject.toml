@@ -24,10 +24,12 @@ description = "Interactive data apps for research, built on the Streamlit engine
 # before building. See .github/workflows/release.yml.
 readme = "README.md"
 license = "Apache-2.0"
+# LICENSE and NOTICE are in the repo root; `make package` copies them to lib/.
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 authors = [{ name = "Rishit Reddy" }]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Environment :: Console",
   "Environment :: Web Environment",
   "Intended Audience :: Developers",
