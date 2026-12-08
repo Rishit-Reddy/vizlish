@@ -31,22 +31,25 @@ design: the user-visible surface says Vizlish, internal package names still say
 
 ## Install
 
-To build study pages, install the wheel from the latest GitHub release into a conda
-environment of its own (you need access to this repository and the `gh` CLI):
+To build study pages, install the wheel from the
+[GitHub release](https://github.com/Rishit-Reddy/vizlish/releases) into a conda
+environment of its own:
 
 ```
 conda create -n vizlish python=3.12
 conda activate vizlish
-gh release download --repo Rishit-Reddy/vizlish --pattern "*.whl"
-pip install vizlish-*.whl
+pip install https://github.com/Rishit-Reddy/vizlish/releases/download/v0.1.0b1/vizlish-0.1.0b1-py3-none-any.whl
 ```
+
+If you were sent the wheel file, `pip install` that file instead.
 
 Keep it in its own environment: it includes its own copy of Streamlit. To work on
 Vizlish itself, build it from a clone instead (see Build below).
 
 ## Documentation
 
-With the environment active, open the docs in your browser:
+Read them online at <https://rishit-reddy.github.io/vizlish/>, or, with the
+environment active, open them in your browser:
 
 ```
 vizlish docs
