@@ -93,7 +93,7 @@ def _problems(file: Path) -> str:
 def test_the_panel_says_what_to_do_with_nothing_selected(
     study: Path, calls: list[dict[str, Any]]
 ) -> None:
-    """Before a pick or click, the panel shows its `empty` text and no contents."""
+    """Before a selection, the panel shows its `empty` text and no contents."""
     app = _run(study)
     assert not app.exception
     assert [i.value for i in app.info] == ["Pick an organ."]
@@ -169,7 +169,7 @@ def test_without_a_panel_the_contents_are_drawn_under_the_viewer(
     """By default a viewer's contents go in a block under it, not in the popup."""
     study.write_text(_STUDY.replace(_PANEL_VIEW, ""), encoding="utf-8")
     empty = [i.value for i in _run(study).info]
-    assert empty == ["Pick or click a region to see its details."]
+    assert empty == ["Select a region to see its details."]
     app = _run(study, picked="Liver")
     assert not app.exception
     assert [s.value for s in app.subheader] == ["Liver"]

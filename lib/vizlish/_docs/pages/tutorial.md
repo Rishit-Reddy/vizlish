@@ -2,6 +2,19 @@
 
 This tutorial builds a small study page from an empty folder. You add one part to `study.yaml` at a time, and you run the page after each step.
 
+## 🧭 Or let the setup write it for you
+
+You don't have to write `study.yaml` by hand. This command opens a step-by-step setup in your browser:
+
+```
+vizlish setup my_study
+```
+
+- **New page:** choose your files, views and layout, then save. The setup writes `study.yaml` and `app.py` into the folder.
+- **Existing page:** run the same command on a folder that already has a `study.yaml`. Click **Load the existing study.yaml**, change the page in the browser and save again. Comments you wrote in the file are lost when it saves.
+
+This tutorial still shows the file itself, so you can read and change what the setup saves.
+
 ## Before you start
 
 Install Vizlish first. See [the installation guide](installation).

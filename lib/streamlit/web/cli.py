@@ -321,6 +321,37 @@ def main_docs(
     click.echo(_format_command_docs(display_name, obj))
 
 
+@main.command("setup")
+@click.argument("folder", required=False, type=click.Path(file_okay=False))
+@configurator_options
+def main_setup(folder: str | None = None, **kwargs: Any) -> None:
+    r"""Build a study page by choosing options in the browser.
+
+    Opens a step-by-step setup: pick the study folder, describe the page, choose
+    the data files and what each one is, add viewers, panels and plots, arrange
+    them on the page and see it live. Saving writes ``study.yaml`` and
+    ``app.py`` into the folder, so the page runs with ``vizlish run``.
+
+    FOLDER is the study folder; the current folder when left out. A folder that
+    already has a ``study.yaml`` offers to load that page, to change it.
+
+    \b
+    Examples:
+        $ vizlish setup
+        $ vizlish setup path/to/my_study
+    """
+    from vizlish import _setup
+
+    os.environ[_setup.FOLDER_ENV] = os.path.abspath(folder or os.getcwd())
+    # The setup app ships prebuilt, like the docs, so it never needs the frontend
+    # dev server that development mode (the default in a source checkout) points to.
+    if kwargs.get("global_developmentMode") is None:
+        kwargs["global_developmentMode"] = False
+    _main_run(
+        os.path.join(os.path.dirname(_setup.__file__), "app.py"), flag_options=kwargs
+    )
+
+
 @main.command("hello")
 @configurator_options
 def main_hello(**kwargs: Any) -> None:

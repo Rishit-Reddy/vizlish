@@ -17,12 +17,12 @@ from vizlish._page.blocks import REGISTRY as BLOCKS
 if TYPE_CHECKING:
     from vizlish._page.context import Context
 
-EMPTY = "Pick or click a region to see its details."
+EMPTY = "Select a region to see its details."
 
 
 @dataclasses.dataclass(frozen=True)
 class Model:
-    """The contents of the label picked or clicked in a viewer, shown on the page."""
+    """The contents of the label selected in a viewer, shown on the page."""
 
     type: Literal["panel"]  # selects this view type
     of: str  # the viewer whose selected label this panel shows

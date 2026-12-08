@@ -990,8 +990,11 @@ _create_option(
         Whether to show a terminal prompt for the user's email address when
         they run Streamlit (locally) for the first time. If you set
         `server.headless=True`, Streamlit will not show this prompt.
+
+        Vizlish turns it off by default: the prompt signs people up for
+        Streamlit's mailing list, which has nothing to do with Vizlish.
     """,
-    default_val=True,
+    default_val=False,
     type_=bool,
 )
 

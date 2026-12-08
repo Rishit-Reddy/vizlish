@@ -392,7 +392,9 @@ class CliTest(unittest.TestCase):
     def test_headless_telemetry_message(self, headless_mode):
         """If headless mode, show a message about usage metrics gathering."""
 
-        with testutil.patch_config_options({"server.headless": headless_mode}):
+        with testutil.patch_config_options(
+            {"server.headless": headless_mode, "server.showEmailPrompt": True}
+        ):
             with (
                 patch("streamlit.url_util.is_url", return_value=False),
                 patch("pathlib.Path.exists", return_value=True),
@@ -409,6 +411,22 @@ class CliTest(unittest.TestCase):
                 f"Telemetry message mode is {headless_mode} "
                 f"yet output is: {result.output}"
             )
+
+    def test_no_email_prompt_by_default(self):
+        """Vizlish never asks for an email address unless the option is turned on."""
+        with (
+            patch("streamlit.url_util.is_url", return_value=False),
+            patch("pathlib.Path.exists", return_value=True),
+            patch(
+                "streamlit.runtime.credentials._check_credential_file_exists",
+                return_value=False,
+            ),
+            patch("streamlit.web.bootstrap.run"),
+        ):
+            result = self.runner.invoke(cli, ["run", "file_name.py"])
+
+        assert "Email:" not in result.output
+        assert result.exit_code == 0
 
     @parameterized.expand([(False, False), (False, True), (True, False), (True, True)])
     def test_prompt_welcome_message(self, prompt_mode, headless_mode):

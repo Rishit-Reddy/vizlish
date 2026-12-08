@@ -29,10 +29,10 @@ _PLACEHOLDER = "Pick one"
 
 
 def _empty_text(dropdown_label: str) -> str:
-    """The hint under a viewer with nothing selected, e.g. "Pick or click an organ ..."."""
+    """The hint under a viewer with nothing selected, e.g. "Select an organ ..."."""
     thing = dropdown_label.lower()
     article = "an" if thing[:1] in "aeiou" else "a"
-    return f"Pick or click {article} {thing} to see its details."
+    return f"Select {article} {thing} to see its details."
 
 
 @dataclasses.dataclass(frozen=True)

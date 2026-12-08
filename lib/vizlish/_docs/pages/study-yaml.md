@@ -2,6 +2,8 @@
 
 The `study.yaml` file says what your page shows and where each file is.
 
+You can write it by hand, or make and change it with `vizlish setup path/to/my_study`, which opens a step-by-step setup in your browser. When the setup saves a file you wrote by hand, your comments in it are lost.
+
 ## The top level
 
 Six keys sit at the top of the file. Each one is a mapping or a number.
