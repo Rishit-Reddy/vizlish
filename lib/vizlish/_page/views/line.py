@@ -1,7 +1,7 @@
 """View: lines from a results table, e.g. mean organ volume by age per group.
 
 With ``for: scan`` only the rows of the label selected in the viewer ``scan`` are
-drawn, so the chart follows the organ picked or clicked there.
+drawn, so the chart follows the organ selected there.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from vizlish._page.context import view_key
 if TYPE_CHECKING:
     from vizlish._page.context import Context
 
-EMPTY = "Pick or click a region to see its curves."
+EMPTY = "Select a region to draw its graph here."
 
 
 @dataclasses.dataclass(frozen=True)

@@ -119,6 +119,16 @@ import vizlish as vz
 vz.render(vz.load(Path(__file__).parent / "study.yaml"))
 ```
 
+You don't have to write the `study.yaml` by hand. `vizlish setup` opens a
+step-by-step setup in the browser: pick the study folder, describe the page,
+choose the data files and what each one is, add viewers, panels and plots,
+arrange them in rows and check the live preview. Saving writes `study.yaml` and
+`app.py` into the folder. Run it again on that folder to change the page.
+
+```
+vizlish setup path/to/my_study
+```
+
 Try one with made-up data:
 
 ```
