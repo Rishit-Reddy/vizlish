@@ -231,16 +231,34 @@ def scan_folder(root: Path) -> list[str]:
     return found
 
 
+def _words(path: str) -> set[str]:
+    """The words of a file name for matching, singular, without ``{facet}`` parts
+    or the word "name", e.g. ``{sex}_Body_Regions.nii.gz`` gives ``{body, region}``.
+    """
+    stem = re.sub(r"\{[^}]*\}", " ", _stem(path))
+    words = {
+        w[:-1] if len(w) > 3 and w.endswith("s") else w
+        for w in re.findall(r"[a-z0-9]+", stem)
+    }
+    return words - {"name"}
+
+
 def guess_names(mask: str, files: list[str]) -> str | None:
     """The table most likely naming the regions of ``mask``: a table with "name" in it.
 
-    A table in the mask's own folder or next to it wins over one further away.
+    The table sharing the most words with the mask's file name wins, so
+    ``Organ_Mask.nii.gz`` takes ``Organ_Mask_Names.txt`` over ``Tissue_Names.txt``.
+    Among equal matches, one in the mask's own folder wins, then the shortest path.
     """
     candidates = [f for f in files if file_type(f) == "table" and "name" in _stem(f)]
     if not candidates:
         return None
     folder = mask.rpartition("/")[0]
-    return min(candidates, key=lambda f: (f.rpartition("/")[0] != folder, len(f)))
+    words = _words(mask)
+    return min(
+        candidates,
+        key=lambda f: (-len(words & _words(f)), f.rpartition("/")[0] != folder, len(f)),
+    )
 
 
 def image_patterns(files: list[str]) -> list[str]:
