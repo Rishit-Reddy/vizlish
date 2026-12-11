@@ -465,6 +465,29 @@ def test_guess_names_prefers_the_masks_folder() -> None:
     assert d.guess_names("mask.nii.gz", ["results.txt"]) is None
 
 
+def test_guess_names_matches_the_masks_name() -> None:
+    """Each mask takes the names table that shares words with its file name."""
+    files = [
+        "Organwise_Data/Tissue_Names.txt",
+        "Organwise_Data/Organ_Mask_Names.txt",
+        "Organwise_Data/Body_Region_Names.txt",
+        "Volumes/Other_Names.txt",
+    ]
+    guesses = {
+        mask: d.guess_names(mask, files)
+        for mask in (
+            "Volumes/{sex}_Organ_Mask.nii.gz",
+            "Volumes/{sex}_Tissues.nii.gz",
+            "Volumes/{sex}_Body_Regions.nii.gz",
+        )
+    }
+    assert guesses == {
+        "Volumes/{sex}_Organ_Mask.nii.gz": "Organwise_Data/Organ_Mask_Names.txt",
+        "Volumes/{sex}_Tissues.nii.gz": "Organwise_Data/Tissue_Names.txt",
+        "Volumes/{sex}_Body_Regions.nii.gz": "Organwise_Data/Body_Region_Names.txt",
+    }
+
+
 def test_plain_name_is_valid_and_unused() -> None:
     """Free text becomes a valid name that is not taken yet."""
     assert d.plain_name("Template1 MRI-Water") == "template1_mri_water"
