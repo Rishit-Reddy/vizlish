@@ -352,6 +352,36 @@ def main_setup(folder: str | None = None, **kwargs: Any) -> None:
     )
 
 
+@main.command("site")
+@click.argument("projects", required=False, type=click.Path(file_okay=False))
+@configurator_options
+def main_site(projects: str | None = None, **kwargs: Any) -> None:
+    r"""Serve every study page in a folder as one website.
+
+    The home page lists each folder in PROJECTS that holds a ``study.yaml``, with
+    its title and summary, and links to its page at ``/<folder>``. The folder is
+    read again on every page load, so adding or removing a project needs no
+    restart. Options such as ``--server.port`` work as they do for ``run``.
+
+    PROJECTS is the projects folder; the current folder when left out.
+
+    \b
+    Examples:
+        $ vizlish site
+        $ vizlish site path/to/projects --server.port 8080
+    """
+    from vizlish import _site
+
+    os.environ[_site.PROJECTS_ENV] = os.path.abspath(projects or os.getcwd())
+    # The site app ships prebuilt, like the docs, so it never needs the frontend
+    # dev server that development mode (the default in a source checkout) points to.
+    if kwargs.get("global_developmentMode") is None:
+        kwargs["global_developmentMode"] = False
+    _main_run(
+        os.path.join(os.path.dirname(_site.__file__), "app.py"), flag_options=kwargs
+    )
+
+
 @main.command("hello")
 @configurator_options
 def main_hello(**kwargs: Any) -> None:
