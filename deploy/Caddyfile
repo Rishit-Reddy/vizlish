@@ -1,0 +1,4 @@
+# HTTPS for SITE_ADDRESS; Caddy gets and renews the certificate itself.
+{$SITE_ADDRESS} {
+	reverse_proxy oauth2-proxy:4180
+}
