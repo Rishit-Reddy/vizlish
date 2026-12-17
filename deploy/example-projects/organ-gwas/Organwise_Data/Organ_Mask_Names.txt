@@ -1,0 +1,9 @@
+id	name
+1	liver
+2	spleen
+3	kidney_left
+4	kidney_right
+5	pancreas
+6	heart
+7	lung_left
+8	lung_right

@@ -1,0 +1,9 @@
+id	url
+1	https://example.org/gwas/liver
+2	https://example.org/gwas/spleen
+3	https://example.org/gwas/kidney_left
+4	https://example.org/gwas/kidney_right
+5	https://example.org/gwas/pancreas
+6	https://example.org/gwas/heart
+7	https://example.org/gwas/lung_left
+8	https://example.org/gwas/lung_right

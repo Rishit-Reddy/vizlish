@@ -1,9 +1,10 @@
 # ruff: noqa: INP001
 """One site for many study pages: a home page, then one page per project folder.
 
-Every folder in ``VIZLISH_PROJECTS`` (default ``/projects``) that holds a
-``study.yaml`` becomes a page at ``/<folder name>``. Add or remove a folder and
-the site follows on the next visit; nothing is restarted.
+Every folder in ``VIZLISH_PROJECTS`` that holds a ``study.yaml`` becomes a page
+at ``/<folder name>``. Add or remove a folder and the site follows on the next
+visit; nothing is restarted. While that folder has no projects, the example
+projects next to this file are shown instead.
 """
 
 from __future__ import annotations
@@ -20,7 +21,8 @@ import streamlit as st
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-PROJECTS = Path(os.environ.get("VIZLISH_PROJECTS", "/projects"))
+PROJECTS = Path(os.environ.get("VIZLISH_PROJECTS", "/home/vizlish/projects"))
+EXAMPLES = Path(__file__).parent / "example-projects"
 SITE_TITLE = os.environ.get("VIZLISH_SITE_TITLE", "Projects")
 
 
@@ -37,10 +39,10 @@ def _load(path: str, _mtime: float) -> object:
         return error
 
 
-def _projects() -> list[tuple[str, Path, object]]:
+def _projects(root: Path) -> list[tuple[str, Path, object]]:
     """(slug, folder, spec or load error) for each project folder, by name."""
     found = []
-    for folder in sorted(PROJECTS.iterdir()) if PROJECTS.is_dir() else []:
+    for folder in sorted(root.iterdir()) if root.is_dir() else []:
         study = folder / "study.yaml"
         if folder.name.startswith(".") or not study.is_file():
             continue
@@ -65,7 +67,10 @@ def _project_page(spec: object) -> Callable[[], None]:
 
 
 st.set_page_config(page_title=SITE_TITLE, layout="wide")
-projects = _projects()
+projects = _projects(PROJECTS)
+showing_examples = not projects
+if showing_examples:
+    projects = _projects(EXAMPLES)
 pages = {
     slug: st.Page(_project_page(spec), title=_title(folder, spec), url_path=slug)
     for slug, folder, spec in projects
@@ -74,6 +79,11 @@ pages = {
 
 def home() -> None:
     st.title(SITE_TITLE)
+    if showing_examples:
+        st.info(
+            f"These are example projects with made-up data. Add a folder with a "
+            f"study.yaml to {PROJECTS} and it replaces them."
+        )
     if not projects:
         st.info(f"No projects yet. Add a folder with a study.yaml to {PROJECTS}.")
     for slug, folder, spec in projects:

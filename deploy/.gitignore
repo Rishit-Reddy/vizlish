@@ -1,3 +1,4 @@
 .env
-users.htpasswd
+auth/
 projects/
+wheels/*.whl
