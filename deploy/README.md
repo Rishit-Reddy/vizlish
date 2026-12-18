@@ -8,13 +8,23 @@ with the paper.
 
 ## What is here
 
-| File | What it is |
-|---|---|
-| `app.py` | The home page, and one page per project folder |
-| `example-projects/` | Two projects with made-up data, shown until real ones are added |
+```
+vizlish-site/
+├── app.py              the home page, and one page per project
+├── example-projects/   two projects with made-up data
+└── projects/           real projects go here (make this folder)
+    ├── organ-gwas/
+    │   ├── study.yaml
+    │   └── Volumes/...
+    └── liver-study/
+        ├── study.yaml
+        └── ...
+```
 
-Each project is a folder with a `study.yaml` and its data files. The paths in a
-`study.yaml` must stay inside its own folder.
+`app.py` looks in the `projects/` folder beside it and makes one page for each
+folder it finds there. Each project is a folder with a `study.yaml` and its data
+files. The paths in a `study.yaml` must stay inside its own folder. Until
+`projects/` holds a project, the two example projects are shown.
 
 ## Run it on your computer
 
@@ -29,22 +39,12 @@ Open the address it prints. You see the two example projects.
 
 ## Add a project
 
-Put the project's folder in `projects/` next to `app.py` (or set
-`VIZLISH_PROJECTS` to another folder):
+Put the project's folder in `projects/`. Reload the home page and the project is
+there, at `/<folder name>` (for example `/organ-gwas`). Delete the folder to take
+it down. Nothing needs a restart.
 
-```
-projects/
-  organ-gwas/
-    study.yaml
-    Volumes/...
-    Organwise_Data/...
-```
-
-Reload the home page and the project is there, at `/organ-gwas`. Delete the
-folder to take it down. Nothing needs a restart. Once `projects/` holds a
-project, the examples are no longer shown. If a `study.yaml` has a mistake, the
-home page marks that project and its page shows what to fix; the other projects
-stay up.
+If a `study.yaml` has a mistake, the home page marks that project and its page
+shows what to fix; the other projects stay up.
 
 ## Notes for SciLifeLab Serve
 
@@ -61,8 +61,10 @@ What we checked when running it ourselves:
   Without `--server.address=0.0.0.0`, it only listens inside its own machine.
 - The health check address is `/_stcore/health` on port 8501.
 - It runs as a non-root user (we tested user id 1000).
-- It only reads the project folders and never writes to them, so the storage can
-  be mounted read-only.
-- Mount the app's storage at `projects/` next to `app.py`, or set
-  `VIZLISH_PROJECTS` to where it is mounted. Until it holds a project, the example
-  projects are shown.
+- **Where projects come from:** set the mount path of the app's storage to the
+  folder `app.py` is in, plus `/projects`. For example, if `app.py` is at
+  `/home/user/app/app.py`, mount the storage at `/home/user/app/projects`. Every
+  project folder uploaded to the storage then appears on the site.
+- Vizlish never writes to the project folders. New projects are added by
+  uploading their folders to the app's storage, for example with Serve's file
+  manager.
