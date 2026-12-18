@@ -45,3 +45,24 @@ folder to take it down. Nothing needs a restart. Once `projects/` holds a
 project, the examples are no longer shown. If a `study.yaml` has a mistake, the
 home page marks that project and its page shows what to fix; the other projects
 stay up.
+
+## Notes for SciLifeLab Serve
+
+What we checked when running it ourselves:
+
+- Install with `pip install <wheel address>` (the command above). It needs
+  Python 3.10 or newer.
+- Start it from this folder with:
+
+  ```bash
+  vizlish run app.py --server.port=8501 --server.address=0.0.0.0 --server.headless=true
+  ```
+
+  Without `--server.address=0.0.0.0`, it only listens inside its own machine.
+- The health check address is `/_stcore/health` on port 8501.
+- It runs as a non-root user (we tested user id 1000).
+- It only reads the project folders and never writes to them, so the storage can
+  be mounted read-only.
+- Mount the app's storage at `projects/` next to `app.py`, or set
+  `VIZLISH_PROJECTS` to where it is mounted. Until it holds a project, the example
+  projects are shown.
