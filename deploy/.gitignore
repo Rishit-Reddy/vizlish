@@ -1,4 +1,1 @@
-.env
-auth/
 projects/
-wheels/*.whl

@@ -1,10 +1,10 @@
 # ruff: noqa: INP001
 """One site for many study pages: a home page, then one page per project folder.
 
-Every folder in ``VIZLISH_PROJECTS`` that holds a ``study.yaml`` becomes a page
-at ``/<folder name>``. Add or remove a folder and the site follows on the next
-visit; nothing is restarted. While that folder has no projects, the example
-projects next to this file are shown instead.
+Every folder in ``projects/`` next to this file (or in ``VIZLISH_PROJECTS``, when
+set) that holds a ``study.yaml`` becomes a page at ``/<folder name>``. Add or
+remove a folder and the site follows on the next visit; nothing is restarted.
+While that folder has no projects, the example projects are shown instead.
 """
 
 from __future__ import annotations
@@ -21,8 +21,9 @@ import streamlit as st
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-PROJECTS = Path(os.environ.get("VIZLISH_PROJECTS", "/home/vizlish/projects"))
-EXAMPLES = Path(__file__).parent / "example-projects"
+HERE = Path(__file__).parent
+PROJECTS = Path(os.environ.get("VIZLISH_PROJECTS", HERE / "projects"))
+EXAMPLES = HERE / "example-projects"
 SITE_TITLE = os.environ.get("VIZLISH_SITE_TITLE", "Projects")
 
 
